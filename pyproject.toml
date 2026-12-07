@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keyrotator"
+version = "0.1.0"
+description = "Local API key rotation, backup, and no-secret agent access for macOS"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://makucut.com"
+
+[project.scripts]
+makucut-keys = "makucut_keys.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

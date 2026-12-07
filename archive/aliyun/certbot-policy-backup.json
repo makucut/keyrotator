@@ -1,0 +1,13 @@
+{
+  "UserName": "certbot",
+  "SystemPolicies": [
+    "AliyunOSSFullAccess",
+    "AliyunECSFullAccess",
+    "AliyunRDSFullAccess",
+    "AliyunSLBFullAccess",
+    "AliyunHTTPDNSFullAccess",
+    "AliyunDNSFullAccess",
+    "AliyunPubDNSFullAccess"
+  ],
+  "CustomPolicyToAttach": "CertbotAliyunDnsMinimal"
+}

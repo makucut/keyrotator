@@ -1,0 +1,35 @@
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ram:ListAccessKeys",
+        "ram:CreateAccessKey",
+        "ram:UpdateAccessKey",
+        "ram:DeleteAccessKey"
+      ],
+      "Resource": [
+        "acs:ram:*:1234567890123456:user/certbot",
+        "acs:ram:*:1234567890123456:user/api-key-rotator"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "modelstudio:ListApiKeys",
+        "modelstudio:GetApiKey",
+        "modelstudio:CreateApiKey",
+        "modelstudio:UpdateApiKey",
+        "modelstudio:DeleteApiKey",
+        "modelstudio:DisableApiKey",
+        "modelstudio:EnableApiKey",
+        "modelstudio:ResetApiKey",
+        "modelstudio:ListWorkspaces"
+      ],
+      "Resource": [
+        "*"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "cam:ListAccessKeys",
+        "cam:CreateAccessKey",
+        "cam:UpdateAccessKey",
+        "cam:DeleteAccessKey"
+      ],
+      "resource": [
+        "qcs::cam::uin/1234567890123456:uin/1234567890123456"
+      ]
+    }
+  ]
+}
