@@ -1,6 +1,6 @@
 # 当前状态
 
-最后更新：2026-12-06
+最后更新：2026-12-08
 
 ## 项目范围
 
@@ -22,7 +22,7 @@
 | CLI 与项目骨架 | 已完成 | Python 标准库、README、AGENTS |
 | Keychain API Key 备份 | 已完成 | 仅费用相关 API Key |
 | 跨机器部署 | 已完成 | macOS bootstrap、1Password 导出/导入和验证 |
-| Agent no-secret 访问 | 已完成 | inventory/which/exec/grant/revoke/audit 和 Skill |
+| Agent no-secret 访问 | 已完成 | human auth、固定 Agent 凭证/scope、inventory/which/get/exec、单 Key handoff code、metadata-only audit 和 Skill |
 | Dashboard | 已完成 | 显示轮转年龄、到期状态和动作 |
 | Dashboard 页内 Key 输入 | 已完成 | 手动项可在页内粘贴并直接轮转 |
 | 控制台直达链接 | 已完成 | DeepSeek、Ark 和 MiniMax 可从页面直接打开 |
@@ -42,6 +42,16 @@
 | MiniMax 国内站 | 暂不启用 | 渠道已禁用；启用后再预置备用 Key |
 | MiniMax 国际站 | 暂不启用 | 渠道已禁用；启用后再预置备用 Key |
 | Google Gemini | 已轮换 | gcloud API Keys 全自动，旧资源已删除 |
+
+## 实现进度
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| keyrotator R0-R2 | 已完成 | 安装/路径、metadata-only inventory、SQLite、人类认证、Agent 授权主路径完成至 `d73c23d` |
+| keyrotator Contract v1 | 已冻结 | 命令、JSON、错误码、访问和 audit 契约已落入 `docs/product/keyrotator-contract-v1.md` |
+| keyrotator R3-R5 | 未完成 | R3/R5 未开始；R4 仅有现有 Dashboard、backup、sync 和 audit retention 基础，目标升级未完成 |
+| makucut-keys M0 | 已完成 | Contract v1 已冻结，可作为后续独立包的兼容基础 |
+| makucut-keys M1-M5 | 未开始 | 独立包、manifest、apply、sinks、verify/rollback 尚未实施 |
 
 ## Dashboard 当前统计
 
@@ -70,13 +80,15 @@
 - TokenHub MaaS API Key 轮转。
 - Volces Ark API Key 轮转。
 - Tencent Coding Plan Key 明确移出轮转范围；TokenHub MaaS Key 已纠正并同步。
-- 63 项 unittest 通过。
+- 完成 keyrotator R0-R2 与 Contract v1 实现。
+- Python 3.15 下 230 项 unittest 通过，且 `ResourceWarning` 作为错误执行。
 - 桌面和手机截图检查通过。
 
 ## 未完成
 
 - 其他预留 Key：1 条（Tencent Coding Plan，暂不启用）。
-- 统一 Provider Adapter 和自动调度。
+- keyrotator R3-R5：统一 Provider Adapter、rotation service、recovery/operator surface 和发布。
+- makucut-keys M1-M5：独立包、manifest、secure apply、sinks、verify/rollback。
 - 当前机 `op` CLI 已安装，但未登录 1Password；跨机导出待用户登录后执行。
 - 费用 API Key 以外的生产密钥仍由其他运维面管理。
 

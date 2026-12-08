@@ -16,7 +16,21 @@ Local API key rotation, backup, and no-secret agent access for macOS.
 
 keyrotator manages API keys that incur usage costs: it tracks rotation age, backs up keys to macOS Keychain, provides a local dashboard for visibility, and lets AI agents use keys without ever seeing the plaintext value.
 
-It is a reference implementation. The design pattern — Keychain as storage, CLI as the sole access boundary, output-scanning `exec`, temporary grants, and audit — applies to any macOS developer managing model API keys across projects.
+It is a reference implementation. The design pattern - Keychain as storage, CLI
+as the sole access boundary, fixed Agent policy, secure `exec`, and audit -
+applies to any macOS developer managing model API keys across projects.
+
+## Current Status
+
+Through commit `d73c23d`, the current CLI implements Contract v1 core access:
+metadata-only inventory, local human authentication, fixed Agent credentials
+and scopes, exact key selectors, single-key handoff codes, secure `exec`,
+direct `get`, and metadata-only audit. The legacy `makucut-keys` grant path
+remains a compatibility bridge.
+
+Provider adapter refactoring, the rotation state machine, encrypted backup and
+trusted-machine sync upgrades, Dashboard service separation, and release
+hardening remain target work.
 
 ## What Makes keyrotator Different
 
@@ -26,7 +40,13 @@ Five capabilities that no single existing project combines:
 Every key has a rotation date, due date, and age tracked in a local registry. The dashboard shows overdue/expiring/days-left at a glance. No other tool ties rotation metadata to actual Keychain entries.
 
 **2. Agent no-secret access boundary**
-Agents get a scoped temporary grant (TTL, provider, profile) that limits which keys they can access. Commands are not restricted unless `--allow-command` is provided. The key is read from Keychain, injected only into the child process environment, and the output is scanned for leaks. Agents never hold or see the value. Grant creation requires an interactive terminal and human confirmation.
+Each registered Agent has one fixed credential and a stored scope that limits
+which keys and actions it can use. Requests carry only the credential and an
+exact key selector; submitted scope fields fail closed. The key is read from
+Keychain and injected only into the child process environment. Secure `exec`
+keeps the value out of Agent context, while direct `get` is reserved for tools
+that need the value in memory. A human or permitted Agent can issue a reusable
+single-key handoff code for recipients that are not registered.
 
 **3. Minimal environment isolation**
 `exec` builds a clean environment for the child process: only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `SHELL`, `TERM`, plus the one target key. Other environment secrets (`DATABASE_URL`, session tokens, other provider keys) are invisible to the child. Most alternatives pass the full `os.environ`.
@@ -35,7 +55,10 @@ Agents get a scoped temporary grant (TTL, provider, profile) that limits which k
 Keys are tracked by profile (`cn`, `local`, `intl`). Rotating a key updates all matching `.env.*` files atomically with backup. Keychain and `.env` are independent recovery layers that stay in sync.
 
 **5. Local dashboard with action buttons**
-A single-file HTML dashboard at `localhost:8787` shows rotation age, balance/usage (cached 30 min), console links, manual key input for providers without management APIs, and copyable agent grant/exec rules. No plaintext key endpoint exists.
+A single-file HTML dashboard at `localhost:8787` shows rotation age,
+balance/usage (cached 30 min), console links, manual key input for providers
+without management APIs, and copyable authorization guidance. No plaintext key
+endpoint exists.
 
 ## Design
 
@@ -45,8 +68,10 @@ macOS Keychain (stores key values)
 keyrotator CLI (sole runtime access boundary)
         ├── inventory    metadata only (id, provider, age, status)
         ├── which        resolve provider/profile to key metadata
-        ├── exec         inject key into minimal child env
-        ├── grant/revoke temporary scoped authorization for agents
+        ├── auth         local human session for privileged operations
+        ├── agents       fixed Agent credentials and stored policy
+        ├── access       single-key handoff code issue/list/revoke
+        ├── get/exec     authorized retrieval or minimal child env injection
         ├── sync         bidirectional Keychain sync over SSH
         │                (scope: all | provider | profile)
         └── audit        append-only no-secret access log
@@ -56,10 +81,14 @@ Dashboard (localhost:8787)
         │
 Agent Skill (SKILL.md)
         └── OpenCode / Claude Code / Codex / Gemini CLI
-            rules: never read .env, never echo, only use exec
+            rules: never read .env, never echo, prefer exec
 ```
 
-Core principle: **agents never hold a key value.** They ask for a grant, then run commands through `exec`, which reads from Keychain, sets only the child process environment variable, and scans output for leaks (exact, base64, hex, URL-encoded).
+Core principle: **prefer secure execution over exposing a key value.** A
+registered Agent authenticates with its fixed credential, selects an authorized
+key, and normally runs a child command through `exec`. Direct `get` exists only
+for consumers that need the value in memory. Output scanning suppresses exact,
+base64, hex, and URL-encoded leaks.
 
 ## Quick Start
 
@@ -81,14 +110,13 @@ cp rotation-registry.example.json rotation-registry.json
 ./bin/makucut-keys doctor
 ./bin/makucut-keys keychain-check
 
-# 3. See managed keys (metadata only, never values)
-./bin/makucut-keys inventory --json
+# 3. Authenticate a local human session for privileged operations
+./bin/keyrotator auth login
 
-# 4. Use a key without seeing it
-./bin/makucut-keys exec --provider openrouter --profile intl -- \
-  sh -c 'echo "key length: ${#OPENROUTER_API_KEY}"'
+# 4. See managed keys with a provisioned human session
+./bin/keyrotator inventory --json
 
-# 5. Sync to another Mac
+# 5. Legacy sync path
 ./bin/makucut-keys sync mac-local
 
 # 6. Open the dashboard
@@ -106,24 +134,31 @@ Install the no-secret skill into your agent (OpenCode, Claude Code, Codex, Gemin
 Agent workflow:
 
 ```bash
-# Discover what's available (no values)
-makucut-keys inventory --json
+# A human registers the fixed credential and assigns its stored scope.
+keyrotator agents register opencode \
+  --scope-type provider --scope-value openrouter \
+  --allowed-actions inventory,get,exec,handoff_issue \
+  --credential-fd <credential-fd>
 
-# Get temporary authorization (human runs this in a terminal)
-makucut-keys grant --agent opencode --profile intl --providers openrouter --ttl 2h
+# The Agent discovers metadata through its fixed credential.
+keyrotator inventory --json --credential-fd <credential-fd>
 
-# Execute with the key injected (agent never sees the value)
-makucut-keys exec --grant-id <grant-id> --provider openrouter -- \
+# Execute with the selected key injected; the Agent never sees the value.
+keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
   sh -c 'curl -sS -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models'
 
-# Revoke when done
-makucut-keys revoke --grant-id <grant-id>
+# Or issue a reusable single-key code to a protected file descriptor.
+keyrotator access issue --key <key-selector> --code-fd <code-fd>
 
-# Audit trail (no-secret metadata only)
-makucut-keys audit tail
+# The handoff recipient supplies only the code through protected stdin.
+keyrotator exec --code-stdin -- <command>
 ```
 
-Human-only commands (require TTY + confirmation): `grant`, `revoke`, `sync`, `backup`, rotation commands. Agents may run `inventory`, `which`, `exec` (with an existing grant), and `audit tail`.
+Human authentication is required for Agent registration, policy changes, and
+the Contract v1 audit surface. Agents may run `inventory`, `which`, `get`, and
+`exec` only when their stored policy allows the action and exact key. The
+legacy `grant`, `revoke`, `sync`, `backup`, and rotation commands still require
+an interactive human or operator.
 
 ## Cross-Machine Sync
 
@@ -164,7 +199,7 @@ Open `http://127.0.0.1:8787`. Features:
 - Manual key input for providers without management APIs
 - Console links for each provider
 - Enable/disable toggle per channel
-- Copy agent grant/exec rules (never key values)
+- Copy Agent authorization and `exec` guidance (never key values)
 
 ## Configuration
 
@@ -192,8 +227,11 @@ KEYROTATOR_REGISTRY=rotation-registry.json
 ## Tests
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.15 \
+  -W error::ResourceWarning -m unittest discover -s tests -v
 ```
+
+The current suite contains 230 tests.
 
 ## Project Structure
 
@@ -216,20 +254,27 @@ tests/                  Standard library unittest tests
 - `.env.*` and Keychain are independent recovery layers; sync both after rotation.
 - `exec` scans child output and suppresses it if the key value appears (checks exact, base64, hex, URL-encoded forms).
 - The dashboard has no plaintext key endpoint; it never did, and it should stay that way.
-- Non-interactive `exec` requires a valid `--grant-id`. Human TTY use requires `--force-grant`.
-- `grant`, `revoke`, `sync` require an interactive terminal and explicit confirmation.
+- Contract v1 `exec --key` requires a valid Agent credential and matching policy
+  or a supported human session. `exec --code-stdin` accepts one bound handoff
+  code through protected stdin.
+- The legacy `grant`, `revoke`, and `sync` bridge requires an interactive
+  terminal and explicit confirmation.
 
 ## Prior Art
 
 | Project | What it does | What keyrotator adds |
 |---|---|---|
-| [akm](https://github.com/paperfoot/api-key-manager) | Injects Keychain secrets into child processes for AI agents | Scoped grants with TTL, audit trail, dashboard, registry-driven rotation, cross-machine sync |
+| [akm](https://github.com/paperfoot/api-key-manager) | Injects Keychain secrets into child processes for AI agents | Fixed Agent policy, single-key handoff codes, audit trail, dashboard, registry-driven rotation, cross-machine sync |
 | [secret-keychain](https://github.com/c0x12c/secret-keychain) | 80-line bash wrapper for Keychain with `secret-rotate` | Registry metadata (age, due date), per-profile .env sync, balance queries, no-secret agent skill |
-| [kc](https://github.com/v-gutierrez/kc) | TUI for Keychain with rotation tracking | Agent access boundary (exec/grant/revoke), output leak detection, OpenCode skill |
-| [sekret](https://github.com/eazyhozy/sekret) | Loads OS keyring secrets as env vars | Minimal-env isolation (child sees only PATH/HOME + target key), scoped temporary grants |
+| [kc](https://github.com/v-gutierrez/kc) | TUI for Keychain with rotation tracking | Agent access boundary (`exec`/`get`), output leak detection, OpenCode skill |
+| [sekret](https://github.com/eazyhozy/sekret) | Loads OS keyring secrets as env vars | Minimal-env isolation (child sees only PATH/HOME + target key), fixed Agent policy |
 | GitHub osxkeychain | Stores git credentials in Keychain | Not for API keys; keyrotator targets model/API keys with lifecycle management |
 
-**keyrotator's differentiator** is the combination of: registry-driven rotation tracking + agent no-secret access model (grant → exec → audit) + minimal environment isolation + per-profile .env sync + local dashboard. Most alternatives handle one or two of these; keyrotator is designed as a complete lifecycle tool.
+**keyrotator's differentiator** is the combination of registry-driven rotation
+tracking, fixed Agent policy and single-key handoff, output-safe `exec`, direct
+`get` when required, per-profile `.env` sync, and a local dashboard. Most
+alternatives handle one or two of these; keyrotator is designed as a complete
+lifecycle tool.
 
 ## Limitations
 

@@ -8,15 +8,15 @@ description: Use keyrotator fixed Agent credentials or single-key handoff codes 
 Agents are the primary consumers of keyrotator. Use keyrotator as the only
 access boundary for managed API keys.
 
-The checked-out CLI may still implement temporary scoped grants while the fixed
-Agent credential and single-key handoff-code model is being built. Read the
-Current and Target sections separately. Run `makucut-keys --help` and the
-relevant subcommand help before using an interface, and never treat a target
-command as available until the current checkout documents it.
+The current `keyrotator` CLI implements Contract v1: fixed Agent credentials,
+stored scope policy, single-key handoff codes, secure `exec`, direct `get`, and
+metadata-only audit. Provider rotation refactoring, encrypted backup,
+trusted-machine sync, and release work remain target capabilities. Run
+`keyrotator --help` and the relevant subcommand help before using an interface.
 
 ## Non-negotiable rules
 
-- Start with `makucut-keys inventory --json` to inspect non-secret metadata.
+- Start with `keyrotator inventory --json` to inspect non-secret metadata.
   Inventory must not expose key content.
 - Never read `.env.*`, provider key files, Keychain values, or keyrotator
   storage directly.
@@ -32,7 +32,7 @@ command as available until the current checkout documents it.
 - Stop immediately if output or a record appears to contain key content, a
   handoff code, or another credential.
 
-## Target authorization model
+## Authorization model
 
 ### Fixed Agent credential
 
@@ -91,10 +91,11 @@ Revoking a code does not rotate the bound key.
 
 ## Consume a key
 
-1. Run `makucut-keys inventory --json` before selecting a key.
-2. Use `which` when you need one Provider/profile mapping.
-3. For a registered Agent, send the fixed credential and the exact metadata
-   selector through the documented interface. Do not send a scope.
+1. Run `keyrotator inventory --json` before selecting a key.
+2. Use `keyrotator which --key <selector> --json` for one metadata mapping.
+3. For a registered Agent, supply the fixed credential through
+   `KEYROTATOR_AGENT_CREDENTIAL`, `--credential-stdin`, or `--credential-fd`.
+   Select content with `--key`. Do not send a scope.
 4. Prefer `exec` whenever a child command can consume the key without exposing
    it to Agent context.
 5. Direct content retrieval is allowed when a tool genuinely needs the value in
@@ -102,18 +103,18 @@ Revoking a code does not rotate the bound key.
 6. Use a handoff code only when the recipient should not know the key metadata.
    The recipient supplies only the code.
 
-`exec` should receive a minimal child environment, inject only the selected key,
-and prevent the key from appearing in ordinary output. Never pass key content
-as a command-line argument.
-
-The Target CLI must document the exact flags for direct and handoff access.
-Until then, describe the intended behavior without inventing or running those
-commands.
+`exec` receives a minimal child environment, injects only the selected key, and
+suppresses output containing the key. Never pass key content as a command-line
+argument.
 
 ## Rotate keys
 
 Prefer automatic Provider rotation whenever the Provider exposes a suitable
 official API or CLI.
+
+The current build still uses Provider-specific rotation commands. The typed
+adapter interface, rotation state machine, and rollback service are target
+implementation work, so use the command help for the checked-out build.
 
 Automatic rotation must:
 
@@ -137,46 +138,60 @@ If a key may have been exposed, stop the current operation, report the
 non-secret location or event, revoke any exposed temporary capability, and
 start the appropriate rotation workflow.
 
-## Current build compatibility
+## Current Contract v1 commands
 
-The current checkout exposes `inventory`, `which`, `grant`, `revoke`, `exec`,
-and metadata-only `audit tail`. It does not yet expose the Target fixed-Agent or
-handoff-code commands. Do not emulate them with direct storage reads.
-
-Use the current scoped-grant bridge only when the checked-out CLI does not
-document a usable fixed-Agent or handoff-code path:
-
-- A human, not the Agent, creates the temporary grant.
-- Scope the grant to the smallest profile and Provider set.
-- The grant is current-build behavior, not the target product model.
-- Do not require a new grant for metadata-only inspection or for a request
-  already authorized by a documented fixed credential.
-
-Current-build grant example:
+Direct Agent access:
 
 ```bash
-makucut-keys grant --agent opencode --profile intl \
-  --providers openrouter --ttl 2h
+keyrotator inventory --json
+keyrotator which --key <selector> --json
+keyrotator exec --key <selector> -- <command>
+keyrotator get --key <selector>
 ```
 
-Current-build execution example:
+Supply the fixed Agent credential through `KEYROTATOR_AGENT_CREDENTIAL`,
+`--credential-stdin`, or `--credential-fd`. Do not put a credential in argv or
+persist it as plaintext in a repository, `.env` file, log, or prompt. Use the
+Agent's protected credential store or a dedicated non-terminal file descriptor.
+
+A human or an Agent policy allowed to issue `handoff_issue` creates a code and
+writes it to a dedicated protected file descriptor:
 
 ```bash
-makucut-keys exec --grant-id <grant-id> --profile intl \
-  --provider openrouter -- \
-  sh -c 'curl -sS -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models'
+keyrotator access issue --key <selector> --code-fd <fd>
 ```
 
-Revoke the temporary grant when the work no longer needs it:
+The recipient supplies only that code through protected stdin:
 
 ```bash
+keyrotator get --code-stdin
+keyrotator exec --code-stdin -- <command>
+```
+
+Inspect or revoke code metadata by `code_id`:
+
+```bash
+keyrotator access list --json
+keyrotator access inspect <code-id> --json
+keyrotator access revoke <code-id> --json
+```
+
+Agent registration and policy changes require a human session. `audit tail`
+and `audit purge` use the Contract v1 human-authenticated audit surface.
+
+## Legacy compatibility
+
+The `makucut-keys` grant/exec commands remain available for older integrations:
+
+```bash
+makucut-keys grant --agent <agent> --profile <profile> \
+  --providers <provider> --ttl 2h
+makucut-keys exec --grant-id <grant-id> --provider <provider> -- <command>
 makucut-keys revoke --grant-id <grant-id>
 ```
 
-In the current build, `grant`, `revoke`, `sync`, `backup`, and rotation
-operations require an interactive human or operator. Agents may run
-`inventory`, `which`, `exec` with an existing grant, and `audit tail`. Follow
-the current `--help` output whenever it is stricter or newer.
+Use this bridge only when the consuming integration has not moved to the
+Contract v1 commands. It does not replace the fixed Agent credential model.
 
 ## Production secrets
 
