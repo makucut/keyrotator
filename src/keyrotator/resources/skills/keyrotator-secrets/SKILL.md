@@ -179,19 +179,13 @@ keyrotator access revoke <code-id> --json
 Agent registration and policy changes require a human session. `audit tail`
 and `audit purge` use the Contract v1 human-authenticated audit surface.
 
-## Legacy compatibility
+## Retired legacy surface
 
-The `makucut-keys` grant/exec commands remain available for older integrations:
-
-```bash
-makucut-keys grant --agent <agent> --profile <profile> \
-  --providers <provider> --ttl 2h
-makucut-keys exec --grant-id <grant-id> --provider <provider> -- <command>
-makucut-keys revoke --grant-id <grant-id>
-```
-
-Use this bridge only when the consuming integration has not moved to the
-Contract v1 commands. It does not replace the fixed Agent credential model.
+The old per-profile `grant`, `revoke`, and grant-style `exec` form is removed
+from keyrotator. Use only the fixed Agent credential and single-key handoff
+commands above. If an installed command reports
+`MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED`, migrate that integration to Contract v1
+or the independent deployment package.
 
 ## Production secrets
 

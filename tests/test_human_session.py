@@ -23,7 +23,7 @@ from keyrotator.auth.session import (
 from keyrotator.cli.commands.auth import run_auth_command
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import MigrationService
-from makucut_keys.cli import main
+from keyrotator.cli.main import main
 
 
 class MutableClock:

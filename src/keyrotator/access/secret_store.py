@@ -4,7 +4,7 @@ import re
 from typing import Protocol
 
 from keyrotator.errors import SecretReadError
-from makucut_keys.keychain import KeychainClient
+from keyrotator.keychain import KeychainClient
 
 
 _VERSIONED_SERVICE = re.compile(r"^(?P<base>.+)\.v(?P<version>[1-9][0-9]*)$")

@@ -377,61 +377,6 @@ class DirectExecTests(AccessTestBase):
                     "OUTPUT_SUPPRESSED",
                 )
 
-    def test_legacy_grant_exec_forms_still_route_to_compatibility_path(
-        self,
-    ) -> None:
-        legacy_cases = (
-            [
-                "exec",
-                "--grant-id=grant-old",
-                "--profile=intl",
-                "--provider=openrouter",
-                "--",
-                "/bin/true",
-            ],
-            [
-                "exec",
-                "--gra",
-                "grant-old",
-                "--prof",
-                "intl",
-                "--prov",
-                "openrouter",
-                "--",
-                "/bin/true",
-            ],
-        )
-        for legacy_arguments in legacy_cases:
-            with self.subTest(arguments=legacy_arguments):
-                with patch(
-                    "makucut_keys.cli.main",
-                    return_value=0,
-                ) as legacy_main:
-                    exit_code = target_main(legacy_arguments)
-                self.assertEqual(exit_code, 0)
-                legacy_main.assert_called_once()
-                self.assertEqual(
-                    legacy_main.call_args.args[0],
-                    legacy_arguments,
-                )
-
-        with patch(
-            "keyrotator.cli.commands.exec.run_exec_command",
-            return_value=0,
-        ) as new_exec:
-            exit_code = target_main(
-                [
-                    "exec",
-                    "--key",
-                    "alpha-key",
-                    "/bin/echo",
-                    "--prof",
-                    "--prov",
-                    "--gra",
-                ]
-            )
-        self.assertEqual(exit_code, 0)
-        new_exec.assert_called_once()
 
 
 if __name__ == "__main__":

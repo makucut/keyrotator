@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,8 +17,6 @@ from keyrotator.cli.main import main as keyrotator_main
 from keyrotator.state.audit import AuditService
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import initialize_database
-from makucut_keys.cli import main as legacy_main
-from makucut_keys.state import StateStore
 
 
 class AuditOutputTests(unittest.TestCase):
@@ -29,7 +27,7 @@ class AuditOutputTests(unittest.TestCase):
         self.database = self.root / "state" / "state.db"
         self.session_database = self.root / "session" / "state.db"
         initialize_database(self.database)
-        self.now = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+        self.now = datetime.now(UTC).replace(microsecond=0)
         self.token = "audit-output-session-" + ("s" * 40)
         self.session = SessionManager(
             self.session_database,
@@ -43,7 +41,7 @@ class AuditOutputTests(unittest.TestCase):
         )
         self.service.append(
             event_id="event-1",
-            occurred_at="2026-12-08T12:01:00+00:00",
+            occurred_at=(self.now + timedelta(seconds=1)).isoformat(),
             actor_type="human",
             actor_id="local-user",
             action="access.get",
@@ -52,7 +50,7 @@ class AuditOutputTests(unittest.TestCase):
         )
         self.service.append(
             event_id="event-2",
-            occurred_at="2026-12-08T12:02:00+00:00",
+            occurred_at=(self.now + timedelta(seconds=2)).isoformat(),
             actor_type="agent",
             actor_id="agent-audit-output",
             action="access.exec",
@@ -61,7 +59,7 @@ class AuditOutputTests(unittest.TestCase):
         )
         self.service.append(
             event_id="event-3",
-            occurred_at="2026-12-08T12:03:00+00:00",
+            occurred_at=(self.now + timedelta(seconds=3)).isoformat(),
             actor_type="handoff_recipient",
             actor_id="code-example",
             action="access.get",
@@ -307,47 +305,6 @@ class AuditOutputTests(unittest.TestCase):
         self.assertNotIn(unsafe_value, stdout)
         self.assertNotIn(self.token, stdout)
 
-    def test_legacy_makucut_audit_tail_contract_remains_an_array(self) -> None:
-        legacy_state = self.root / "legacy"
-        with patch.dict(
-            os.environ,
-            {"KEYROTATOR_STATE_DIR": str(legacy_state)},
-            clear=False,
-        ):
-            with StateStore() as store:
-                store.record(
-                    "secret-exec",
-                    "success",
-                    {
-                        "provider": "example",
-                        "profile": "local",
-                        "key_id": "example-key",
-                    },
-                )
-            stdout = io.StringIO()
-            stderr = io.StringIO()
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                code = legacy_main(
-                    ["audit", "tail", "--all", "--json"],
-                    prog="makucut-keys",
-                )
-
-        payload = json.loads(stdout.getvalue())
-        self.assertEqual((code, stderr.getvalue()), (0, ""))
-        self.assertIsInstance(payload, list)
-        self.assertEqual(len(payload), 1)
-        self.assertEqual(payload[0]["action"], "secret-exec")
-        self.assertEqual(
-            set(payload[0]),
-            {
-                "id",
-                "action",
-                "status",
-                "started_at",
-                "finished_at",
-                "metadata",
-            },
-        )
 
 
 if __name__ == "__main__":

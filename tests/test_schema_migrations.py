@@ -19,8 +19,6 @@ from keyrotator.state.schema import (
     MIGRATIONS,
     REQUIRED_TABLES,
 )
-from makucut_keys.cli import main
-from makucut_keys.state import StateStore
 
 
 REGISTRY = {
@@ -180,8 +178,29 @@ class SchemaMigrationTests(unittest.TestCase):
         self.assertEqual(first.backup_path.stat().st_mode & 0o777, 0o600)
 
     def test_audit_events_are_append_only(self) -> None:
-        with StateStore(self.database) as store:
-            store.record("backup", "success", {"profile": "local"})
+        self.service().apply()
+        with database_connection(self.database) as connection:
+            connection.execute(
+                """
+                INSERT INTO audit_events (
+                    event_id, occurred_at, actor_type, actor_id, action,
+                    key_id, code_id, result, reason_code, request_id,
+                    metadata_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?)
+                """,
+                (
+                    "event-backup",
+                    "2026-12-08T12:00:00+00:00",
+                    "human",
+                    "local-user",
+                    "rotation.backup",
+                    "example-key",
+                    "success",
+                    '{"profile":"local"}',
+                ),
+            )
+            connection.commit()
 
         with database_connection(self.database) as connection:
             with self.assertRaises(sqlite3.IntegrityError):
@@ -192,100 +211,6 @@ class SchemaMigrationTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute("DELETE FROM audit_events")
 
-    def test_cli_apply_inspect_paths_and_rollback(self) -> None:
-        state_dir = self.root / "cli-state"
-        database = state_dir / "state.db"
-        grants = self.root / "grants.json"
-        session_database = self.root / "session-state" / "state.db"
-        created = SessionManager(
-            session_database,
-            token_factory=lambda: "test-session-token-" + ("s" * 40),
-        ).create()
-
-        def invoke(argv: list[str]) -> tuple[int, dict[str, object], str]:
-            stdout = io.StringIO()
-            stderr = io.StringIO()
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                code = main(argv, prog="keyrotator")
-            return code, json.loads(stdout.getvalue()), stderr.getvalue()
-
-        with (
-            patch.dict(
-                os.environ,
-                {HUMAN_SESSION_TOKEN_ENV: created.token},
-                clear=False,
-            ),
-            patch(
-                "keyrotator.auth.session.platform.system",
-                return_value="Darwin",
-            ),
-        ):
-            code, applied, stderr = invoke(
-                [
-                    "migrate",
-                    "apply",
-                    "--db",
-                    str(database),
-                    "--session-db",
-                    str(session_database),
-                    "--registry",
-                    str(self.registry),
-                    "--grants",
-                    str(grants),
-                    "--json",
-                ]
-            )
-        self.assertEqual((code, stderr), (0, ""))
-        self.assertEqual(applied["applied_versions"], [1])
-
-        code, inspected, stderr = invoke(
-            [
-                "migrate",
-                "inspect",
-                "--db",
-                str(database),
-                "--registry",
-                str(self.registry),
-                "--grants",
-                str(grants),
-                "--json",
-            ]
-        )
-        self.assertEqual((code, stderr), (0, ""))
-        self.assertEqual(inspected["database"]["user_version"], 1)
-        self.assertEqual(inspected["secret_sources_accessed"], [])
-
-        code, paths, stderr = invoke(["migrate", "paths", "--dry-run", "--json"])
-        self.assertEqual((code, stderr), (0, ""))
-        self.assertTrue(paths["dry_run"])
-        self.assertFalse(paths["changed"])
-
-        with (
-            patch.dict(
-                os.environ,
-                {HUMAN_SESSION_TOKEN_ENV: created.token},
-                clear=False,
-            ),
-            patch(
-                "keyrotator.auth.session.platform.system",
-                return_value="Darwin",
-            ),
-        ):
-            code, rolled_back, stderr = invoke(
-                [
-                    "migrate",
-                    "rollback",
-                    "--backup",
-                    str(applied["backup"]),
-                    "--db",
-                    str(database),
-                    "--session-db",
-                    str(session_database),
-                    "--json",
-                ]
-            )
-        self.assertEqual((code, stderr), (0, ""))
-        self.assertEqual(rolled_back["restored"], str(database))
 
 
 if __name__ == "__main__":

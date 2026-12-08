@@ -21,7 +21,6 @@ from keyrotator.state.audit import (
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import initialize_database
 from keyrotator.state.schema import metadata_json
-from makucut_keys.state import StateStore
 
 
 class AuditStoreTests(unittest.TestCase):
@@ -188,16 +187,6 @@ class AuditStoreTests(unittest.TestCase):
                     metadata_json({"note": value})
                 self.assertNotIn(value, str(caught.exception))
 
-    def test_compatibility_state_store_uses_same_metadata_contract(self) -> None:
-        credential_like = "krh1." + ("A1b2C3d4" * 6)
-        with StateStore(self.database) as store:
-            with self.assertRaises(MetadataValidationError) as caught:
-                store.record(
-                    "rotation",
-                    "success",
-                    {"note": credential_like},
-                )
-        self.assertNotIn(credential_like, str(caught.exception))
 
     def test_tail_fails_closed_for_unsafe_legacy_metadata(self) -> None:
         unsafe_value = "sk-live-A1b2C3d4E5f6G7h8"

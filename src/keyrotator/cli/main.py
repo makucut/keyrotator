@@ -1,6 +1,11 @@
+"""Generic keyrotator command-line routing."""
+
 from __future__ import annotations
 
+import json
 import sys
+
+from keyrotator import __version__
 
 
 MINIMUM_PYTHON = (3, 11)
@@ -30,6 +35,28 @@ NEW_EXEC_OPTIONAL_VALUE_OPTIONS = (
     "--scope-value",
     "--allowed-actions",
 )
+ROUTED_COMMANDS = {
+    "access": ("keyrotator.cli.commands.access", "run_access_command"),
+    "agents": ("keyrotator.cli.commands.agents", "run_agents_command"),
+    "audit": ("keyrotator.cli.commands.audit", "run_audit_command"),
+    "auth": ("keyrotator.cli.commands.auth", "run_auth_command"),
+    "get": ("keyrotator.cli.commands.get", "run_get_command"),
+    "migrate": ("keyrotator.cli.commands.migrate", "run_migrate_command"),
+}
+KEY_COMMANDS = {"inventory", "which"}
+HELP_TEXT = """usage: keyrotator [--version] COMMAND ...
+
+Generic local key access and audit commands:
+  access      issue, list, inspect, and revoke single-key handoff codes
+  agents      register and manage fixed agent credentials and scopes
+  audit       inspect metadata-only access events
+  auth        create and verify local human sessions
+  get         return one authorized key value to an approved consumer
+  inventory   list keys authorized for the caller
+  migrate     inspect and initialize the keyrotator database
+  which       resolve one authorized key selector
+  exec        inject one authorized key into a child command
+"""
 
 
 def _check_python() -> bool:
@@ -82,10 +109,7 @@ def _requests_legacy_exec(arguments: list[str]) -> bool:
         if _option_matches(argument, NEW_EXEC_FLAG_OPTIONS):
             index += 1
             continue
-        if _option_matches(
-            argument,
-            NEW_EXEC_OPTIONAL_VALUE_OPTIONS,
-        ):
+        if _option_matches(argument, NEW_EXEC_OPTIONAL_VALUE_OPTIONS):
             has_separate_value = (
                 not has_inline_value
                 and index + 1 < len(arguments)
@@ -97,55 +121,68 @@ def _requests_legacy_exec(arguments: list[str]) -> bool:
     return False
 
 
+def _removed_surface(argv: list[str], *, prog: str) -> int:
+    command = next((item for item in argv if not item.startswith("-")), None)
+    payload = {
+        "ok": False,
+        "error": "MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED",
+        "legacy_command": command,
+        "message": (
+            "keyrotator no longer contains Makucut deployment logic; use the "
+            "independent makucut-keys package"
+        ),
+        "replacement": "uvx --from /path/to/makucut-keys makucut-keys",
+        "docs": "makucut-keys/docs/migration.md",
+        "secret_values": "never_returned",
+    }
+    if "--json" in argv:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(payload["message"], file=sys.stderr)
+    del prog
+    return 69
+
+
 def _run(prog: str, argv: list[str] | None) -> int:
     if not _check_python():
         return 1
     arguments = list(sys.argv[1:] if argv is None else argv)
-    if (
-        prog == "keyrotator"
-        and arguments
-        and arguments[0] in {"inventory", "which"}
-    ):
+    if arguments and arguments[0] == "--version":
+        print(f"{prog} {__version__}")
+        return 0
+    if arguments and arguments[0] in {"-h", "--help"}:
+        print(HELP_TEXT, end="")
+        return 0
+    command = arguments[0] if arguments else None
+    if command in KEY_COMMANDS:
         from keyrotator.cli.commands.keys import run_keys_command
 
         return run_keys_command(
             arguments[1:],
-            command=arguments[0],
+            command=command,
             prog=prog,
         )
-    if (
-        prog == "keyrotator"
-        and arguments
-        and arguments[0] == "get"
-    ):
-        from keyrotator.cli.commands.get import run_get_command
-
-        return run_get_command(arguments[1:], prog=prog)
-    if (
-        prog == "keyrotator"
-        and arguments
-        and arguments[0] == "audit"
-    ):
-        from keyrotator.cli.commands.audit import run_audit_command
-
-        return run_audit_command(arguments[1:], prog=prog)
-    if (
-        prog == "keyrotator"
-        and arguments
-        and arguments[0] == "exec"
-        and not _requests_legacy_exec(arguments[1:])
-    ):
+    if command == "exec" and not _requests_legacy_exec(arguments[1:]):
         from keyrotator.cli.commands.exec import run_exec_command
 
         return run_exec_command(arguments[1:], prog=prog)
-    from makucut_keys.cli import main as cli_main
+    if command in ROUTED_COMMANDS:
+        module_name, function_name = ROUTED_COMMANDS[command]
+        module = __import__(module_name, fromlist=[function_name])
+        return getattr(module, function_name)(arguments[1:], prog=prog)
+    return _removed_surface(arguments, prog=prog)
 
-    return cli_main(arguments, prog=prog)
 
-
-def main(argv: list[str] | None = None) -> int:
-    return _run("keyrotator", argv)
+def main(
+    argv: list[str] | None = None,
+    *,
+    prog: str = "keyrotator",
+) -> int:
+    return _run(prog, argv)
 
 
 def legacy_main(argv: list[str] | None = None) -> int:
-    return _run("makucut-keys", argv)
+    return _removed_surface(
+        list(sys.argv[1:] if argv is None else argv),
+        prog="makucut-keys",
+    )

@@ -1,3 +1,5 @@
+"""Metadata-only and guarded macOS Keychain access."""
+
 from __future__ import annotations
 
 import subprocess
@@ -70,4 +72,3 @@ class KeychainClient:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-

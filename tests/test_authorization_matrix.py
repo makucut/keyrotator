@@ -27,7 +27,6 @@ from keyrotator.errors import (
 from keyrotator.state.agents import PolicyRule
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import initialize_database
-from makucut_keys.cli import main as legacy_main
 
 
 class AuthorizationMatrixTests(unittest.TestCase):
@@ -512,88 +511,8 @@ class AuthorizationMatrixTests(unittest.TestCase):
         self.assertEqual(payload["error"], "AUTH_REQUIRED")
         self.assertNotIn("Traceback", stdout.getvalue())
 
-    def test_legacy_makucut_inventory_contract_remains_available(self) -> None:
-        legacy_payload = {
-            "keys": [],
-            "count": 0,
-            "secret_values": "never_returned",
-        }
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with (
-            patch(
-                "makucut_keys.cli._inventory_payload",
-                return_value=legacy_payload,
-            ),
-            redirect_stdout(stdout),
-            redirect_stderr(stderr),
-        ):
-            code = legacy_main(["inventory", "--json"])
 
-        self.assertEqual((code, stderr.getvalue()), (0, ""))
-        self.assertEqual(json.loads(stdout.getvalue()), legacy_payload)
 
-    def test_legacy_inventory_without_registry_is_empty_and_successful(
-        self,
-    ) -> None:
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with (
-            patch(
-                "makucut_keys.cli.REGISTRY_PATH",
-                Path(self.temp.name) / "missing-registry.json",
-            ),
-            redirect_stdout(stdout),
-            redirect_stderr(stderr),
-        ):
-            code = legacy_main(["inventory", "--json"])
-
-        self.assertEqual((code, stderr.getvalue()), (0, ""))
-        self.assertEqual(
-            json.loads(stdout.getvalue()),
-            {
-                "keys": [],
-                "count": 0,
-                "secret_values": "never_returned",
-            },
-        )
-
-    def test_hyphenated_legacy_module_entry_is_executable(self) -> None:
-        environment = {
-            "HOME": str(Path(self.temp.name) / "home"),
-            "KEYROTATOR_REGISTRY": str(
-                Path(self.temp.name) / "missing-registry.json"
-            ),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "PYTHONPATH": str(
-                Path(__file__).resolve().parents[1] / "src"
-            ),
-        }
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "makucut-keys",
-                "inventory",
-                "--json",
-            ],
-            cwd=Path(self.temp.name),
-            env=environment,
-            check=False,
-            text=True,
-            capture_output=True,
-        )
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            json.loads(result.stdout),
-            {
-                "keys": [],
-                "count": 0,
-                "secret_values": "never_returned",
-            },
-        )
-        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":

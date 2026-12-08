@@ -10,24 +10,18 @@ from typing import Iterator
 
 RESOURCE_PACKAGE = "keyrotator.resources"
 
-DASHBOARD_RESOURCE = "dashboard/index.html"
 SKILL_RESOURCE = "skills/keyrotator-secrets/SKILL.md"
 REGISTRY_RESOURCE = "examples/rotation-registry.example.json"
 ASSET_REGISTRY_RESOURCE = "examples/asset-registry.json"
 CLOUDFLARE_POLICY_RESOURCE = "cloudflare/workers-ai-policy.json"
 SCHEMA_RESOURCE = "schema.json"
-BACKUP_SCRIPT_RESOURCE = "scripts/backup-makucut-secrets.sh"
-DEEPSEEK_SCRIPT_RESOURCE = "scripts/switch-deepseek.sh"
 
 REQUIRED_RESOURCES = (
-    DASHBOARD_RESOURCE,
     SKILL_RESOURCE,
     REGISTRY_RESOURCE,
     ASSET_REGISTRY_RESOURCE,
     CLOUDFLARE_POLICY_RESOURCE,
     SCHEMA_RESOURCE,
-    BACKUP_SCRIPT_RESOURCE,
-    DEEPSEEK_SCRIPT_RESOURCE,
 )
 
 

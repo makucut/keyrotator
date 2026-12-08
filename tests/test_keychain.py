@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from makucut_keys.keychain import KeychainClient
+from keyrotator.keychain import KeychainClient
 
 
 class KeychainTests(unittest.TestCase):

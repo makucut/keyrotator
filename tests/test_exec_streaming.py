@@ -278,7 +278,7 @@ class StreamingExecTests(unittest.TestCase):
 
             pathlib.Path({str(group_file)!r}).write_text(
                 str(os.getpgid(0)),
-                encoding="ascii",
+                encoding="utf-8",
             )
             subprocess.Popen(
                 [
@@ -318,7 +318,7 @@ class StreamingExecTests(unittest.TestCase):
         if thread.is_alive():
             if group_file.exists():
                 os.killpg(
-                    int(group_file.read_text(encoding="ascii")),
+                    int(group_file.read_text(encoding="utf-8")),
                     signal.SIGTERM,
                 )
             thread.join(5)
@@ -355,13 +355,13 @@ class StreamingExecTests(unittest.TestCase):
             def stop(signum, _frame):
                 pathlib.Path({str(received)!r}).write_text(
                     signal.Signals(signum).name,
-                    encoding="ascii",
+                    encoding="utf-8",
                 )
                 raise SystemExit(23)
 
             for handled in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
                 signal.signal(handled, stop)
-            pathlib.Path({str(ready)!r}).write_text("ready", encoding="ascii")
+            pathlib.Path({str(ready)!r}).write_text("ready", encoding="utf-8")
             signal.pause()
             """
         )
@@ -414,7 +414,7 @@ class StreamingExecTests(unittest.TestCase):
                 process.kill()
                 process.wait(timeout=5)
         self.assertEqual(process.returncode, 23, stderr)
-        self.assertEqual(received.read_text(encoding="ascii"), signum.name)
+        self.assertEqual(received.read_text(encoding="utf-8"), signum.name)
 
 
 if __name__ == "__main__":
