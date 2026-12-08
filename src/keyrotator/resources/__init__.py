@@ -12,7 +12,7 @@ RESOURCE_PACKAGE = "keyrotator.resources"
 
 DASHBOARD_RESOURCE = "dashboard/index.html"
 SKILL_RESOURCE = "skills/keyrotator-secrets/SKILL.md"
-REGISTRY_RESOURCE = "examples/rotation-registry.json"
+REGISTRY_RESOURCE = "examples/rotation-registry.example.json"
 ASSET_REGISTRY_RESOURCE = "examples/asset-registry.json"
 CLOUDFLARE_POLICY_RESOURCE = "cloudflare/workers-ai-policy.json"
 SCHEMA_RESOURCE = "schema.json"

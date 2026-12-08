@@ -1,2 +1,3 @@
 include README.md
+include src/keyrotator/resources/examples/rotation-registry.example.json
 recursive-include src/keyrotator/resources *

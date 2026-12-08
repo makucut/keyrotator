@@ -26,7 +26,9 @@ where = ["src"]
     "schema.json",
     "cloudflare/*.json",
     "dashboard/*.html",
-    "examples/*.json",
+    "examples/asset-registry.json",
+    "examples/bootstrap.json",
+    "examples/rotation-registry.example.json",
     "scripts/*.sh",
     "skills/keyrotator-secrets/*.md",
 ]

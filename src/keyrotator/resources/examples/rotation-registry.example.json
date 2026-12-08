@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "rotation_days": 30,
+  "keys": [
+    {
+      "id": "deepseek-site",
+      "provider": "DeepSeek",
+      "label": "网站 Key",
+      "profiles": [
+        "cn"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "deepseek_site",
+      "env_var": "DEEPSEEK_API_KEY",
+      "console_url": "https://platform.deepseek.com/api_keys",
+      "lifecycle": "active",
+      "action_hint": "",
+      "enabled": true
+    },
+    {
+      "id": "deepseek-personal",
+      "provider": "DeepSeek",
+      "label": "个人 Key",
+      "profiles": [
+        "local"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "manual",
+      "env_var": "DEEPSEEK_API_KEY",
+      "console_url": "",
+      "lifecycle": "personal",
+      "action_hint": "Personal key retained intentionally; no automatic rotation."
+    },
+    {
+      "id": "dashscope-shared",
+      "provider": "阿里云百炼",
+      "label": "DashScope",
+      "profiles": [
+        "cn",
+        "local"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "dashscope_auto",
+      "env_var": "DASHSCOPE_API_KEY",
+      "console_url": "",
+      "lifecycle": "active",
+      "action_hint": "Model Studio management API rotation is available."
+    },
+    {
+      "id": "volces-shared",
+      "provider": "火山方舟",
+      "label": "VOLCES_API_KEY",
+      "profiles": [
+        "cn",
+        "local"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "volces-shared",
+      "env_var": "VOLCES_API_KEY",
+      "console_url": "https://console.volcengine.com/ark/region:cn-beijing/apiKey",
+      "lifecycle": "active",
+      "action_hint": "Validate Ark control-plane key management before enabling rotation."
+    },
+    {
+      "id": "tokenhub-maas",
+      "provider": "腾讯 TokenHub MaaS",
+      "label": "TOKENHUB_API_KEY",
+      "profiles": [
+        "cn",
+        "local"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "tokenhub_auto",
+      "env_var": "TOKENHUB_API_KEY",
+      "console_url": "",
+      "lifecycle": "active",
+      "action_hint": "TokenHub MaaS management API rotation is available."
+    },
+    {
+      "id": "minimax-cn",
+      "provider": "MiniMax 国内站",
+      "label": "国内 Key",
+      "profiles": [
+        "cn",
+        "local"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "minimax-cn",
+      "env_var": "MINIMAX_API_KEY",
+      "console_url": "https://platform.minimax.cn/console/keys",
+      "lifecycle": "active",
+      "action_hint": "Create a standby key in the MiniMax CN console.",
+      "enabled": false
+    },
+    {
+      "id": "minimax-intl",
+      "provider": "MiniMax 国际站",
+      "label": "国际 Key",
+      "profiles": [
+        "intl"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "minimax-intl",
+      "env_var": "MINIMAX_API_KEY",
+      "console_url": "https://platform.minimax.io/console/keys",
+      "lifecycle": "active",
+      "action_hint": "Create a standby key in the MiniMax Global console.",
+      "enabled": false
+    },
+    {
+      "id": "openrouter-business",
+      "provider": "OpenRouter",
+      "label": "Business Key",
+      "profiles": [
+        "intl"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "openrouter_business",
+      "env_var": "OPENROUTER_API_KEY",
+      "console_url": "",
+      "lifecycle": "active",
+      "action_hint": "Management API rotation is available."
+    },
+    {
+      "id": "gemini-intl",
+      "provider": "Google Gemini",
+      "label": "API Key",
+      "profiles": [
+        "intl"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "gemini_auto",
+      "env_var": "GEMINI_API_KEY",
+      "console_url": "",
+      "lifecycle": "active",
+      "action_hint": "gcloud API Keys rotation is available."
+    },
+    {
+      "id": "cloudflare-ai",
+      "provider": "Cloudflare Workers AI",
+      "label": "REST Token",
+      "profiles": [
+        "intl"
+      ],
+      "last_rotated": null,
+      "next_due": null,
+      "automation": "cloudflare_ai",
+      "env_var": "CLOUDFLARE_AI_API_TOKEN",
+      "console_url": "",
+      "lifecycle": "active",
+      "action_hint": "Cloudflare Workers AI token rotation is available."
+    }
+  ],
+  "extra_keys": [
+    {
+      "id": "tencent-coding-plan",
+      "provider": "Tencent Coding Plan",
+      "label": "TENCENT_API_KEY",
+      "env_var": "TENCENT_API_KEY",
+      "profiles": [
+        "local"
+      ],
+      "enabled": false,
+      "console_url": "https://console.cloud.tencent.com/lkeap/api-key",
+      "action_hint": "Internal coding-plan test credential; reserved and excluded from 30-day rotation.",
+      "rotation_guidance": "非强制轮转：只在重新启用内测前检查泄漏、用量和访问边界；不需要按 30 天周期更换。"
+    }
+  ]
+}

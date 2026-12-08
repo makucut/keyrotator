@@ -150,6 +150,12 @@ class RuntimePathTests(unittest.TestCase):
 
 
 class PackagedResourceTests(unittest.TestCase):
+    def test_registry_resource_name_is_not_gitignored(self) -> None:
+        self.assertEqual(
+            REGISTRY_RESOURCE,
+            "examples/rotation-registry.example.json",
+        )
+
     def test_required_runtime_resources_are_packaged(self) -> None:
         for relative in REQUIRED_RESOURCES:
             with self.subTest(relative=relative):
