@@ -16,6 +16,7 @@ from keyrotator.paths import (
     runtime_paths,
     write_private_file_exclusive,
 )
+from keyrotator.cli.commands import run_migrate_command
 from keyrotator.resources import (
     REGISTRY_RESOURCE,
     REQUIRED_RESOURCES,
@@ -81,7 +82,6 @@ def _run_script(action: str, script: str, extra: list[str]) -> int:
         print(f"missing packaged script: {script}", file=sys.stderr)
         return 1
 
-    store = StateStore()
     try:
         with resource_path(script) as script_path:
             result = subprocess.run(
@@ -90,9 +90,11 @@ def _run_script(action: str, script: str, extra: list[str]) -> int:
                 text=True,
             )
     except OSError:
-        store.record(action, "failed", {"reason": "resource_not_readable"})
+        with StateStore() as store:
+            store.record(action, "failed", {"reason": "resource_not_readable"})
         return 1
-    store.record(action, "success" if result.returncode == 0 else "failed")
+    with StateStore() as store:
+        store.record(action, "success" if result.returncode == 0 else "failed")
     return result.returncode
 
 
@@ -480,7 +482,11 @@ def cmd_exec(args: argparse.Namespace) -> int:
 
 
 def cmd_audit_tail(args: argparse.Namespace) -> int:
-    records = StateStore().recent(args.limit)
+    store = StateStore()
+    try:
+        records = store.recent(args.limit)
+    finally:
+        store.close()
     if not args.all:
         records = [
             record for record in records if record["action"] == "secret-exec"
@@ -516,7 +522,11 @@ def cmd_install_skill(args: argparse.Namespace) -> int:
 
 
 def cmd_history(args: argparse.Namespace) -> int:
-    records = StateStore().recent(args.limit)
+    store = StateStore()
+    try:
+        records = store.recent(args.limit)
+    finally:
+        store.close()
     if args.json:
         _emit_json(records)
     else:
@@ -713,58 +723,6 @@ def _cmd_init(argv: list[str], prog: str) -> int:
     return 0
 
 
-def _cmd_migrate_paths(argv: list[str], prog: str) -> int:
-    parser = argparse.ArgumentParser(prog=f"{prog} migrate paths")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
-    if not args.dry_run:
-        print(
-            "migrate paths requires --dry-run in this release",
-            file=sys.stderr,
-        )
-        return 2
-
-    try:
-        paths = runtime_paths()
-    except ValueError as error:
-        print(str(error), file=sys.stderr)
-        return 2
-    legacy_registry = PROJECT_ROOT / "rotation-registry.json"
-    legacy_state = Path("~/.local/state/makucut-key-rotator").expanduser()
-    actions = [
-        {
-            "kind": "registry",
-            "source": str(legacy_registry),
-            "target": str(paths.registry),
-            "source_exists": legacy_registry.is_file(),
-            "action": "copy-if-present",
-        },
-        {
-            "kind": "state",
-            "source": str(legacy_state),
-            "target": str(paths.state),
-            "source_exists": legacy_state.is_dir(),
-            "action": "inspect-only",
-        },
-    ]
-    payload = {
-        "dry_run": True,
-        "changed": False,
-        "actions": actions,
-    }
-    if args.json:
-        _emit_json(payload)
-    else:
-        print("migration preview only; no files were changed")
-        for action in actions:
-            print(
-                f"  {action['kind']}: {action['source']} -> "
-                f"{action['target']} ({action['action']})"
-            )
-    return 0
-
-
 def _run_extension_command(
     argv: list[str],
     *,
@@ -775,10 +733,7 @@ def _run_extension_command(
     if argv[0] == "init":
         return _cmd_init(argv[1:], prog)
     if argv[0] == "migrate":
-        if len(argv) < 2 or argv[1] != "paths":
-            print(f"{prog} migrate supports only the paths command", file=sys.stderr)
-            return 2
-        return _cmd_migrate_paths(argv[2:], prog)
+        return run_migrate_command(argv[1:], prog=prog)
     return None
 
 

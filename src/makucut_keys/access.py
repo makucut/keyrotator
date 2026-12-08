@@ -309,8 +309,19 @@ def run_with_secret(
         audit_metadata["error"] = "command_not_found"
 
     audit_metadata["exit_code"] = exit_code
-    store = store or StateStore()
-    store.record("secret-exec", "success" if exit_code == 0 else "failed", audit_metadata)
+    if store is None:
+        with StateStore() as active_store:
+            active_store.record(
+                "secret-exec",
+                "success" if exit_code == 0 else "failed",
+                audit_metadata,
+            )
+    else:
+        store.record(
+            "secret-exec",
+            "success" if exit_code == 0 else "failed",
+            audit_metadata,
+        )
     if stdout:
         sys.stdout.buffer.write(stdout)
         sys.stdout.buffer.flush()

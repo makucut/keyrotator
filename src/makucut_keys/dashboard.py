@@ -216,23 +216,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not isinstance(enabled, bool):
                 self._send_json({"error": "enabled must be boolean"}, HTTPStatus.BAD_REQUEST)
                 return
-            store = StateStore()
-            try:
-                set_extra_enabled(REGISTRY_PATH, str(key_id), enabled)
-            except (KeyError, OSError) as error:
-                store.record("dashboard-extra-enabled", "failed", {"key_id": key_id})
-                self._send_json(
-                    {"error": str(error) or "failed to update extra key"},
-                    HTTPStatus.BAD_REQUEST,
-                )
-                return
-            else:
-                store.record(
-                    "dashboard-extra-enabled",
-                    "success",
-                    {"key_id": key_id, "enabled": enabled},
-                )
-                self._send_json({"ok": True, "enabled": enabled})
+            with StateStore() as store:
+                try:
+                    set_extra_enabled(REGISTRY_PATH, str(key_id), enabled)
+                except (KeyError, OSError) as error:
+                    store.record(
+                        "dashboard-extra-enabled",
+                        "failed",
+                        {"key_id": key_id},
+                    )
+                    self._send_json(
+                        {"error": str(error) or "failed to update extra key"},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                else:
+                    store.record(
+                        "dashboard-extra-enabled",
+                        "success",
+                        {"key_id": key_id, "enabled": enabled},
+                    )
+                    self._send_json({"ok": True, "enabled": enabled})
             return
 
         registry = dashboard_registry()
@@ -249,23 +252,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not isinstance(enabled, bool):
                 self._send_json({"error": "enabled must be boolean"}, HTTPStatus.BAD_REQUEST)
                 return
-            store = StateStore()
-            try:
-                set_channel_enabled(REGISTRY_PATH, str(key_id), enabled)
-            except (KeyError, OSError) as error:
-                store.record("dashboard-set-enabled", "failed", {"key_id": key_id})
-                self._send_json(
-                    {"error": str(error) or "failed to update enabled state"},
-                    HTTPStatus.BAD_REQUEST,
-                )
-                return
-            else:
-                store.record(
-                    "dashboard-set-enabled",
-                    "success",
-                    {"key_id": key_id, "enabled": enabled},
-                )
-                self._send_json({"ok": True, "enabled": enabled})
+            with StateStore() as store:
+                try:
+                    set_channel_enabled(REGISTRY_PATH, str(key_id), enabled)
+                except (KeyError, OSError) as error:
+                    store.record(
+                        "dashboard-set-enabled",
+                        "failed",
+                        {"key_id": key_id},
+                    )
+                    self._send_json(
+                        {"error": str(error) or "failed to update enabled state"},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                else:
+                    store.record(
+                        "dashboard-set-enabled",
+                        "success",
+                        {"key_id": key_id, "enabled": enabled},
+                    )
+                    self._send_json({"ok": True, "enabled": enabled})
             return
 
         if not bool(item.get("enabled", True)):
@@ -283,27 +289,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     HTTPStatus.CONFLICT,
                 )
                 return
-            store = StateStore()
-            try:
-                service = stage_standby_secret(action, secret)
-            except (KeyError, OSError, RuntimeError, ValueError) as error:
-                store.record(
-                    "dashboard-stage-standby",
-                    "failed",
-                    {"key_id": key_id},
-                )
-                self._send_json(
-                    {"error": str(error) or "standby key staging failed"},
-                    HTTPStatus.BAD_REQUEST,
-                )
-                return
-            else:
-                store.record(
-                    "dashboard-stage-standby",
-                    "success",
-                    {"key_id": key_id},
-                )
-                self._send_json({"ok": True, "service": service})
+            with StateStore() as store:
+                try:
+                    service = stage_standby_secret(action, secret)
+                except (KeyError, OSError, RuntimeError, ValueError) as error:
+                    store.record(
+                        "dashboard-stage-standby",
+                        "failed",
+                        {"key_id": key_id},
+                    )
+                    self._send_json(
+                        {"error": str(error) or "standby key staging failed"},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                else:
+                    store.record(
+                        "dashboard-stage-standby",
+                        "success",
+                        {"key_id": key_id},
+                    )
+                    self._send_json({"ok": True, "service": service})
             return
 
         if not item["can_rotate"]:
@@ -316,29 +321,28 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
             return
 
-        store = StateStore()
         action = str(item.get("automation"))
-        try:
-            output = run_rotation_action(action)
-        except Exception as error:
-            store.record(
-                f"dashboard-{action}",
-                "failed",
-                {"key_id": key_id, "error": str(error)[:500]},
-            )
-            self._send_json(
-                {"ok": False, "output": str(error)},
-                HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-            return
-        else:
-            mark_rotated(REGISTRY_PATH, key_id, today=date.today())
-            store.record(
-                f"dashboard-{action}",
-                "success",
-                {"key_id": key_id},
-            )
-            self._send_json({"ok": True, "output": output})
+        with StateStore() as store:
+            try:
+                output = run_rotation_action(action)
+            except Exception as error:
+                store.record(
+                    f"dashboard-{action}",
+                    "failed",
+                    {"key_id": key_id, "error": str(error)[:500]},
+                )
+                self._send_json(
+                    {"ok": False, "output": str(error)},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+            else:
+                mark_rotated(REGISTRY_PATH, key_id, today=date.today())
+                store.record(
+                    f"dashboard-{action}",
+                    "success",
+                    {"key_id": key_id},
+                )
+                self._send_json({"ok": True, "output": output})
 
     def log_message(self, fmt: str, *args: object) -> None:
         print(f"[dashboard] {self.address_string()} {fmt % args}", file=sys.stderr)
