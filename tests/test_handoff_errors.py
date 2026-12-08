@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from keyrotator.access.authorizer import Authorizer
 from keyrotator.access.handoff import HandoffService
@@ -44,12 +45,16 @@ class HandoffErrorTests(unittest.TestCase):
         initialize_database(self.database)
         self.clock = MutableClock()
         self.token = "handoff-errors-" + ("e" * 40)
-        SessionManager(
+        self.session_manager = SessionManager(
             self.database,
             clock=self.clock,
             token_factory=lambda: self.token,
-        ).create()
-        self.authorizer = Authorizer(self.database)
+        )
+        self.session_manager.create()
+        self.authorizer = Authorizer(
+            self.database,
+            session_manager=self.session_manager,
+        )
         self.identity = self.authorizer.authenticate_human(self.token)
         self.agent_service = AgentService(
             self.database,
@@ -145,15 +150,19 @@ class HandoffErrorTests(unittest.TestCase):
     ) -> tuple[int, dict[str, object], str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
-        code = run_access_command(
-            argv,
-            prog="keyrotator",
-            service=service,
-            environ={HUMAN_SESSION_TOKEN_ENV: self.token},
-            stdin=io.StringIO(),
-            stdout=stdout,
-            stderr=stderr,
-        )
+        with patch(
+            "keyrotator.cli.commands.authz.Authorizer",
+            return_value=self.authorizer,
+        ):
+            code = run_access_command(
+                argv,
+                prog="keyrotator",
+                service=service,
+                environ={HUMAN_SESSION_TOKEN_ENV: self.token},
+                stdin=io.StringIO(),
+                stdout=stdout,
+                stderr=stderr,
+            )
         payload = json.loads(stdout.getvalue()) if stdout.getvalue() else {}
         return code, payload, stdout.getvalue(), stderr.getvalue()
 
