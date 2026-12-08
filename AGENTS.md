@@ -16,8 +16,13 @@ file.
 - Require human-managed key creation in the Provider console only when the
   Provider cannot create and retire replacement keys programmatically.
 - Do not require a human to approve every Agent interaction. Each Agent has a
-  fixed credential with a long-lived authorization scope. The scope may cover
-  personal keys, model or Provider keys, project keys, or all keys.
+  fixed credential with a long-lived authorization scope covering personal
+  keys, model or Provider keys, project keys, or all keys. Keyrotator assigns
+  the scope when it issues the credential and stores it as server-side policy.
+  Normal requests carry only the credential and key selector.
+- An Agent must never submit, choose, override, or widen its own scope. Only an
+  authorized human or administrator may change `keyrotator` scope, and every
+  scope change must be audited.
 - Require local human authentication for sensitive vault operations. Direct key
   retrieval requires the Agent's fixed credential and permission from its
   policy scope.
