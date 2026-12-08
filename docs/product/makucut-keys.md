@@ -34,7 +34,8 @@ without making plaintext values part of the deployment artifact.
 
 - A deployment can be described with a non-secret manifest.
 - Operators can preview changes before changing provider keys or secret sinks.
-- Supported providers rotate automatically.
+- Supported providers rotate automatically, with manual provider-console
+  creation reserved for providers without a safe lifecycle API or CLI.
 - Secret values flow only through a secure keyrotator boundary.
 - Every sink change can be verified from metadata and application health.
 - A previously recorded deployment checkpoint can be restored when its
@@ -60,7 +61,9 @@ Makucut Local Worker       -> keyrotator
 - provider-aware credential inventory and selection
 - automatic rotation when a provider supports it
 - secure local credential storage
-- per-source access-code issuance, expiry, use, and revocation
+- registered Agent identities with fixed credentials and access policies
+- policy-scoped direct access to a key by its key name
+- single-key handoff-code issuance, expiry, use, and revocation
 - secure `exec` or pipe delivery to a child process
 - metadata and audit records
 - compatibility discovery for consumers
@@ -68,6 +71,7 @@ Makucut Local Worker       -> keyrotator
 `makucut-keys` uses those primitives to perform deployment-time work:
 
 - read the Makucut deployment manifest
+- authenticate itself and its deployment jobs as registered Agents
 - select the requested deployment profile
 - map logical capabilities to keyrotator source credentials
 - plan provider rotation and secret-sink changes
@@ -90,6 +94,13 @@ share a process, package, plugin boundary, or runtime control path.
 `makucut-keys` follows a desired-state model. The input describes profiles,
 logical source credentials, required capabilities, and target sinks. The input
 contains references and policy, never credential values.
+
+`makucut-keys` and each deployment job authenticate to keyrotator as a
+registered Agent with a fixed credential and policy. The credential remains in
+trusted local secret storage and is never embedded in the manifest, plan, or
+deployment artifact. The manifest may name the intended Agent and policy by
+non-secret references, but it cannot grant authorization that keyrotator policy
+does not already provide.
 
 ### Deployment profiles
 
@@ -137,14 +148,17 @@ deployment_ref: <opaque-deployment-reference>
 profiles:
   intl:
     release_ref: <opaque-release-reference>
+    execution:
+      agent_ref: <registered-agent-reference>
+      policy_ref: <keyrotator-policy-reference>
     sources:
       text-primary:
         provider_ref: <provider-reference>
-        key_selector: <keyrotator-key-reference>
+        key_name: <keyrotator-key-name-placeholder>
         rotation_preference: automatic
       image-primary:
         provider_ref: <provider-reference>
-        key_selector: <keyrotator-key-reference>
+        key_name: <keyrotator-key-name-placeholder>
         rotation_preference: automatic
 
     requirements:
@@ -173,9 +187,12 @@ profiles:
 | `deployment_ref` | Opaque deployment identity used in evidence | Must not contain an account ID or credential |
 | `profiles` | Makucut deployment profiles | A command targets exactly one profile |
 | `release_ref` | Opaque release or revision reference | Used to reject stale apply operations |
-| `sources` | Logical credential references | Resolve through keyrotator metadata and selectors |
+| `execution` | Non-secret Agent and policy references | Resolve to a registered Agent authorized for this deployment |
+| `agent_ref` | Registered deployment identity | Fixed credentials are resolved outside the manifest |
+| `policy_ref` | keyrotator authorization policy | The policy, not the manifest, governs key access |
+| `sources` | Logical credential references | Resolve through keyrotator metadata and policy |
 | `provider_ref` | Provider family selected through keyrotator | Must be discoverable before apply |
-| `key_selector` | Keyrotator credential selector | Resolved only inside the secure transfer boundary |
+| `key_name` | Non-secret exact key reference | Direct access is allowed only when the registered Agent policy covers that key |
 | `rotation_preference` | `automatic`, `manual`, or `forbidden` | Automatic wins when supported and policy permits |
 | `requirements` | Capabilities required by the deployment | Every requirement must have a usable source |
 | `sinks` | Desired secret destinations | Only built-in adapters are accepted |
@@ -186,13 +203,15 @@ profiles:
 ### Source credential mapping
 
 A logical source is a Makucut-facing alias such as `text-primary`. It maps to a
-keyrotator provider reference, key selector, and capability requirement. The
-alias makes plans and audit records readable without exposing a provider
-account or credential.
+keyrotator provider reference, exact key name, and capability requirement. The
+alias makes plans and audit records readable without exposing a credential.
 
 A source is usable only when all of these conditions hold:
 
-- keyrotator recognizes the provider and selector
+- keyrotator recognizes the provider and key name
+- the registered deployment Agent is active
+- the Agent's fixed credential is valid and its policy authorizes the exact key
+  and operation
 - the selected credential is enabled for the deployment profile
 - the provider capability is compatible with the manifest requirement
 - automatic rotation is supported, or the plan explicitly marks a manual
@@ -250,8 +269,8 @@ the keyrotator secure intake or direct `exec` or pipe boundary. The value must
 not be placed in a file, shell argument, shell history, deployment manifest,
 chat message, issue comment, or CI variable.
 
-After secure intake, apply resumes only when keyrotator reports the requested
-selector as available and the provider capability check passes. A failed
+After secure intake, apply resumes only when keyrotator reports the exact key
+name as available and the provider capability check passes. A failed
 verification leaves the plan incomplete and records only a failure category
 and correlation ID.
 
@@ -266,7 +285,8 @@ The product-level transfer path is:
 
 ```text
 keyrotator credential store
-  -> source-key-bound access code or current supported grant
+  -> registered Agent policy and exact key name
+       or authorized single-key handoff code
   -> keyrotator exec or authenticated pipe
   -> fixed sink adapter in memory
   -> target secret sink
@@ -276,20 +296,28 @@ keyrotator credential store
 not read provider credential files, Keychain entries, local `.env` files,
 keyrotator databases, or plaintext backups directly.
 
-For each concrete source key, keyrotator issues a separate opaque,
-high-entropy access code bound to that key's identity. The code is not stored in
-the deployment manifest. The deployment or sink process submits only the code
-to keyrotator and receives the current active value for the bound key. It does
-not need to supply a key name, provider, or profile, and it cannot use the code
-to retrieve another key. The default code lifetime is eight hours. Expired
-codes return an explicit expiry error. Codes are revocable before expiry.
+When handoff delivery is selected for a concrete source key, keyrotator issues
+a separate opaque, high-entropy code bound to that key's identity. These
+handoff codes are keyrotator access codes. An authorized human or Agent can
+issue a code when the intended recipient should not know the key name, provider,
+or profile. The recipient submits only the code to keyrotator and receives the
+current active value for the bound key without double enrollment. The code
+cannot retrieve another key. The default lifetime is eight hours, and the code
+is reusable until expiry or revocation. Expired codes return an explicit expiry
+error.
 
-The access code is delivered through a secure local channel. It is never
+The handoff code is delivered through a secure local channel. It is never
 printed, committed, attached to a plan, or transmitted through chat. An apply
-operation that outlives a source code stops at the next transfer boundary and
-requires a newly issued code for the same concrete source key. If rotation has
-created a replacement key with a new identity, it requires a code bound to that
+operation that uses a handoff code and outlives it stops at the next transfer
+boundary and requires a newly issued code for the same concrete source key. If
+rotation has created a replacement key with a new identity, direct access must
+use the replacement key name, or handoff delivery requires a code bound to that
 replacement.
+
+For normal Agent-authenticated operation, the deployment job requests values
+through keyrotator using the key name allowed by its fixed Agent policy. That
+path does not require a separate per-key grant. It uses only keyrotator access
+interfaces and never reads the underlying storage directly.
 
 When the target contract supports `exec` or a pipe, the sink adapter receives
 the value without placing it in command arguments or an Agent-visible output
@@ -305,7 +333,7 @@ metadata-only lifecycle:
 - discover whether the target exists and is accessible
 - validate target policy and required permissions
 - produce a redacted change plan
-- receive a value through a one-time secure boundary
+- receive a value through a secure boundary
 - write or update the sink atomically when the sink supports it
 - verify the resulting secret reference or version
 - describe whether a previous sink state can be restored
@@ -346,7 +374,7 @@ The plan performs these checks:
 
 - parse and validate the manifest
 - resolve exactly one profile
-- verify source selectors and provider capabilities
+- verify exact key names, Agent policy, and provider capabilities
 - determine whether automatic rotation is needed or supported
 - identify manual provisioning actions
 - validate sink adapters, target references, and permissions
@@ -373,9 +401,11 @@ value, a full or partial key fingerprint, an access code, or a sink credential.
 
 ### Apply
 
-`apply` is an explicit operator action that consumes a current plan digest.
-Applying is the authorization step. The product does not require a second
-per-key grant or a multi-stage human approval ceremony.
+`apply` is an explicit operation that consumes a current plan digest and runs as
+the registered deployment Agent. keyrotator policy authorizes the deployment
+operation, exact keys, and requested actions. The product does not require a
+second per-key grant or a multi-stage human approval ceremony. A single-key
+handoff code is used only when its anonymous delivery property is needed.
 
 Apply rejects a plan when the manifest, release reference, keyrotator
 compatibility, or sink metadata has changed. It then requires a new plan.
@@ -386,8 +416,10 @@ The apply sequence is:
 2. Revalidate the plan digest and all preconditions.
 3. Provision or rotate provider credentials through keyrotator when planned.
 4. Create a checkpoint containing metadata-only prior and desired references.
-5. Obtain a source-key-bound access code for each required value, submit only
-   that code to keyrotator, and transfer the returned value to one sink adapter.
+5. Request each value through keyrotator under the registered Agent policy by
+   exact key name, or issue a source-bound handoff code when the receiving sink
+   process must not know the key name, then transfer the value to one sink
+   adapter through `exec`, a pipe, or another authenticated in-memory boundary.
 6. Stage sink changes where the target supports staging.
 7. Activate the intended deployment revision or secret references.
 8. Continue only when each sink write completes.
@@ -405,7 +437,9 @@ not retrieve their plaintext values.
 
 Verification includes:
 
-- keyrotator reports the intended source as enabled and selectable
+- keyrotator reports the registered Agent and policy as active
+- the registered Agent policy still authorizes the intended key name
+- keyrotator reports the intended source as enabled
 - the sink reports the expected secret reference or active version
 - the application deployment references the expected version or deployment
   revision
@@ -449,7 +483,7 @@ rollback without containing credential content.
 Each event records:
 
 - event and correlation identifiers
-- actor and operation
+- registered Agent, policy reference, and operation
 - deployment reference, profile, and release reference
 - source alias, provider family, and rotation decision
 - sink adapter, target alias, and before or after version reference
@@ -467,7 +501,8 @@ rather than reconstructed from inference.
 ### Protected assets
 
 - provider API keys and other credential values
-- access codes and current-build temporary grants
+- fixed Agent credentials
+- single-key handoff codes and current-build temporary grants
 - sink credentials and operator session credentials
 - deployment integrity and release references
 - metadata and evidence that reveal which credentials a deployment uses
@@ -478,6 +513,8 @@ rather than reconstructed from inference.
   artifact, command arguments, shell history, audit event, issue comment, task
   record, chat, or Agent prompt.
 - `makucut-keys` reads provider credential content only through keyrotator.
+- Direct access by key name is allowed only within the registered Agent's fixed
+  policy for the exact key and operation.
 - Every sink adapter uses a fixed, reviewed transport path.
 - Plans and audit records use aliases and opaque references.
 - Access codes and temporary grants can be revoked without changing a
@@ -493,7 +530,8 @@ rather than reconstructed from inference.
 | Key copied into Git or a deployment manifest | Non-secret manifest validation and value-pattern rejection | An operator can still bypass the tool and edit files directly |
 | Key printed in logs, CI, or chat | Metadata-only output, fixed adapters, output filtering, no chat transfer | Local process compromise can observe memory or inherited descriptors |
 | Key exposed through shell history or process arguments | Secure `exec`, pipe, or intake path that avoids command arguments | A custom child process can deliberately print a received value |
-| Access code stolen | High-entropy code bound to one source key, secure local delivery, expiry, explicit revocation | The holder can retrieve the bound key until expiry or revocation, but cannot retrieve another key |
+| Handoff code stolen | High-entropy code bound to one source key, secure local delivery, expiry, explicit revocation | The holder can retrieve the bound key until expiry or revocation, but cannot retrieve another key |
+| Fixed Agent credential stolen | Registered identity, fixed policy, explicit revocation, metadata-only audit | The holder can access keys allowed by that Agent policy until the credential is revoked |
 | Provider key leaked | Inventory, replacement-first rotation, sink update, retirement | Detection depends on provider and operator workflow |
 | Sink over-permission | Adapter preflight and least-privilege sink credentials | Misconfiguration can expose a larger sink scope |
 | Cloudflare secret cannot be read back | Plan states rollback limitations before apply | Some failed changes require roll-forward recovery |
@@ -510,11 +548,11 @@ environment where the credential is consumed.
 ### Incident response
 
 When suspected disclosure occurs, the operator must stop provisioning, revoke
-active access codes and temporary grants, rotate affected provider keys,
-replace affected sink versions, verify deployments, and review metadata-only
-audit records for the affected profile and source aliases. Any suspected value
-must be removed from the reporting channel without being copied into another
-record.
+affected Agent credentials, handoff codes, and temporary grants, rotate affected
+provider keys, replace affected sink versions, verify deployments, and review
+metadata-only audit records for the affected profile and source aliases. Any
+suspected value must be removed from the reporting channel without being copied
+into another record.
 
 ## 8. Product-Level CLI and API Surface
 
@@ -548,6 +586,10 @@ Machine-readable output has a stable schema and uses aliases or opaque
 references. Human-readable output uses the same information. Neither format
 contains a credential value or access code.
 
+Every command and deployment job authenticates as a registered Agent. Fixed
+credentials are resolved from trusted local secret storage and are not accepted
+as command arguments, manifest fields, or chat input.
+
 The API equivalent uses the same operations and idempotency keys. Long-running
 apply operations return an operation identifier and emit metadata-only progress
 events. Cancellation stops new bindings and leaves the latest checkpoint
@@ -558,17 +600,20 @@ available for rollback or roll-forward recovery.
 `makucut-keys` requires these product capabilities from generic keyrotator:
 
 - capability and compatibility discovery
-- provider and selector inventory
+- registered Agent authentication, policy evaluation, and revocation
+- provider and key-name inventory
 - automatic rotation support
-- per-source access-code issuance, use, expiry, and revocation
+- policy-scoped direct retrieval by exact key name
+- single-key handoff-code issuance, redemption, expiry, and revocation
 - secure `exec` or authenticated pipe delivery
 - metadata-only transfer and rotation events
 
-Each concrete source key has its own temporary access code. keyrotator binds the
-code to that key's identity and, by default, returns the key's current active
-value when the code is submitted. The caller supplies only the code and does
-not repeat the key name, provider, or profile. The response does not expose any
-other key and the code cannot be used to retrieve one.
+The registered Agent normally requests a key by name within its fixed policy.
+For anonymous one-key delivery, keyrotator binds a temporary handoff code to one
+concrete key and returns that key's current active value when the code is
+submitted. The recipient supplies only the code and does not repeat the key
+name, provider, or profile. The response does not expose another key. Codes
+default to eight hours and remain reusable until expiry or revocation.
 
 The current keyrotator build may expose per-profile and per-provider temporary
 grants as a compatibility bridge. `makucut-keys` can use that bridge only
@@ -588,6 +633,8 @@ plaintext environment export, dashboard retrieval, or interactive key paste.
 - logical capability and source credential mapping
 - automatic and manual provider provisioning workflows
 - keyrotator access-code, temporary-grant, and secure `exec` integration
+- registered Agent authentication, fixed credentials, key-name policy, and
+  single-key handoff integration
 - fixed sink adapters for GCP Secret Manager, Cloudflare Worker secrets, and
   secure VPS-managed storage
 - inventory, plan, apply, verify, status, checkpoint, and rollback product flows
@@ -602,7 +649,7 @@ plaintext environment export, dashboard retrieval, or interactive key paste.
 - application source changes required to consume a secret reference
 - provisioning or administration of the underlying cloud infrastructure
 - an open third-party plugin ecosystem
-- a plaintext secret retrieval endpoint
+- a plaintext secret retrieval endpoint hosted by `makucut-keys`
 - storing provider values in deployment artifacts
 - making Makucut Local Worker depend on `makucut-keys`
 
@@ -619,8 +666,9 @@ the product boundaries above:
 1. Where are manifests, plans, checkpoints, and compatibility metadata stored,
    and which parts belong in the Makucut repository?
 2. What exact versioned API contract will generic keyrotator expose for
-   capability discovery, per-source access-code issuance, bound-key value
-   retrieval, secure execution, and audit?
+   registered Agent authentication, capability discovery, policy-scoped
+   key-name retrieval, single-key handoff issuance and redemption, secure
+   execution, and audit?
 3. What secure local intake flow should manual provider keys use when the
    provider has no automation API?
 4. Which Cloudflare Worker revisions retain enough secret state to support a
@@ -632,8 +680,8 @@ the product boundaries above:
 7. What minimum provider-key retention window should automatic rotation use
    before retirement, and how does that window interact with deployment
    verification?
-8. When a deployment legitimately outlives the eight-hour default, how should
-   it request and deliver fresh per-source codes without persisting them in
-   plans, checkpoints, logs, or task evidence?
+8. When a handoff-code delivery path legitimately outlives the eight-hour
+   default, how should it request and deliver a fresh code without persisting
+   it in plans, checkpoints, logs, or task evidence?
 9. Which metadata-only audit store provides the required retention and reviewer
    access without becoming a second credential-distribution channel?
