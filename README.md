@@ -22,13 +22,13 @@ applies to any macOS developer managing model API keys across projects.
 
 ## Current Status
 
-Through commit `d73c23d`, the current CLI implements Contract v1 core access:
+The current `0.1.0` development build implements Contract v1 core access:
 metadata-only inventory, local human authentication, fixed Agent credentials
 and scopes, exact key selectors, single-key handoff codes, secure `exec`,
-direct `get`, and metadata-only audit. The legacy `makucut-keys` grant path
-remains a compatibility bridge.
+direct `get`, and metadata-only audit. The legacy grant path remains a
+compatibility bridge. KR-100 also defines the provider adapter contract.
 
-Provider adapter refactoring, the rotation state machine, encrypted backup and
+Provider migrations and the rotation state machine, encrypted backup and
 trusted-machine sync upgrades, Dashboard service separation, and release
 hardening remain target work.
 
