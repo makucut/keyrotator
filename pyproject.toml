@@ -15,7 +15,18 @@ dependencies = []
 Homepage = "https://makucut.com"
 
 [project.scripts]
-makucut-keys = "makucut_keys.cli:main"
+keyrotator = "keyrotator.cli.main:main"
+makucut-keys = "keyrotator.cli.main:legacy_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"keyrotator.resources" = [
+    "schema.json",
+    "cloudflare/*.json",
+    "dashboard/*.html",
+    "examples/*.json",
+    "scripts/*.sh",
+    "skills/keyrotator-secrets/*.md",
+]

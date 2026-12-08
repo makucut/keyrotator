@@ -7,7 +7,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .config import KEYCHAIN_SERVICES
+from keyrotator.paths import ensure_private_directory
+
+from .config import KEYCHAIN_SERVICES, REGISTRY_PATH
 from .keychain import KeychainClient
 
 
@@ -143,7 +145,7 @@ class SyncRunner:
     ) -> None:
         self.host = host
         self.keychain = keychain or KeychainClient()
-        self.registry_path = registry_path or Path("rotation-registry.json")
+        self.registry_path = registry_path or REGISTRY_PATH
         self._ssh = ssh_binary
         self._runner = runner
         self._remote_is_linux: bool | None = None
@@ -265,10 +267,12 @@ class SyncRunner:
             return None
 
     def _write_local_registry(self, data: dict[str, Any]) -> None:
+        ensure_private_directory(self.registry_path.parent)
         self.registry_path.write_text(
             json.dumps(data, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+        self.registry_path.chmod(0o600)
 
     def _push_remote_registry(self, data: dict[str, Any]) -> bool:
         content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"

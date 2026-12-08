@@ -11,14 +11,19 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from .config import makucut_root
+from keyrotator.paths import (
+    LEGACY_GRANTS_FILE_ENV,
+    ensure_private_directory,
+    state_dir,
+)
+
+from .config import REGISTRY_PATH, makucut_root
 from .envfile import read_key_status
 from .keychain import KeychainClient
 from .registry import enrich_extra_keys, enrich_registry, load_registry
 from .state import StateStore
 
 
-REGISTRY_PATH = Path(__file__).resolve().parents[2] / "rotation-registry.json"
 GRANT_FILE_NAME = "grants.json"
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 TTL_PATTERN = re.compile(r"^(?P<value>[1-9][0-9]*)(?P<unit>[mhd])$")
@@ -29,21 +34,13 @@ def normalize(value: str) -> str:
 
 
 def state_directory() -> Path:
-    base = Path(
-        os.environ.get(
-            "MAKUCUT_KEYROTATOR_STATE_DIR",
-            "~/.local/state/makucut-key-rotator",
-        )
-    ).expanduser()
-    base.mkdir(parents=True, exist_ok=True, mode=0o700)
-    base.chmod(0o700)
-    return base
+    return ensure_private_directory(state_dir())
 
 
 def grants_path() -> Path:
     return Path(
         os.environ.get(
-            "MAKUCUT_KEYROTATOR_GRANTS_FILE",
+            LEGACY_GRANTS_FILE_ENV,
             str(state_directory() / GRANT_FILE_NAME),
         )
     ).expanduser()
@@ -205,7 +202,7 @@ def _load_grants(path: Path) -> list[dict[str, Any]]:
 
 
 def _save_grants(path: Path, entries: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ensure_private_directory(path.parent)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}")
     with temporary.open("w", encoding="utf-8") as handle:
         json.dump(entries, handle, indent=2, ensure_ascii=False)

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Source tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+      - name: Build wheel
+        run: |
+          workdir="$RUNNER_TEMP/keyrotator-wheel"
+          mkdir -p "$workdir/dist"
+          python -m pip wheel --no-deps . -w "$workdir/dist"
+      - name: Install wheel smoke test
+        run: |
+          set -euo pipefail
+          workdir="$RUNNER_TEMP/keyrotator-wheel"
+          python -m venv "$workdir/venv"
+          "$workdir/venv/bin/pip" install --no-deps "$workdir"/dist/*.whl
+          mkdir -p "$workdir/home" "$workdir/cwd"
+          cd "$workdir/cwd"
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" init --json
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" doctor --json
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" install-skill \
+            --target "$workdir/home/skill/SKILL.md"
+          test -s "$workdir/home/skill/SKILL.md"
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" dashboard \
+            --host 127.0.0.1 --port 18787 >"$workdir/dashboard.log" 2>&1 &
+          dashboard_pid=$!
+          trap 'kill "$dashboard_pid" 2>/dev/null || true' EXIT
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --fail --silent http://127.0.0.1:18787/api/health; then
+              exit 0
+            fi
+            sleep 0.5
+          done
+          cat "$workdir/dashboard.log"
+          exit 1

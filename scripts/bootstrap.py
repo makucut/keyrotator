@@ -17,6 +17,8 @@ CONFIG_PATH = PROJECT_ROOT / "config" / "bootstrap.json"
 if not CONFIG_PATH.exists():
     CONFIG_PATH = PROJECT_ROOT / "config" / "bootstrap.example.json"
 
+COMMANDS = ("keyrotator", "makucut-keys")
+
 
 def _run(command: list[str], *, dry_run: bool) -> None:
     print("+ " + " ".join(command))
@@ -103,18 +105,29 @@ def _install_packages(config: dict[str, Any], *, with_1password: bool, dry_run: 
             _run([pipx, "install", package], dry_run=dry_run)
 
 
-def _link_command(dry_run: bool) -> None:
-    target = PROJECT_ROOT / "bin" / "makucut-keys"
-    link = Path.home() / ".local" / "bin" / "makucut-keys"
+def _link_command(command: str, dry_run: bool) -> None:
+    target = PROJECT_ROOT / "bin" / command
+    link = Path.home() / ".local" / "bin" / command
     print(f"+ link {link} -> {target}")
     if dry_run:
         return
+    if not target.is_file():
+        raise SystemExit(f"command target is missing: {target}")
     link.parent.mkdir(parents=True, exist_ok=True)
-    if link.is_symlink() or not link.exists():
+    if link.is_symlink():
+        if link.exists() and link.resolve() == target.resolve():
+            return
         link.unlink(missing_ok=True)
         link.symlink_to(target)
-    elif link.resolve() != target.resolve():
+        return
+    if link.exists():
         raise SystemExit(f"refusing to replace existing command: {link}")
+    link.symlink_to(target)
+
+
+def _link_commands(dry_run: bool) -> None:
+    for command in COMMANDS:
+        _link_command(command, dry_run)
 
 
 def _verify(config: dict[str, Any], *, skip_tests: bool, dry_run: bool) -> int:
@@ -137,13 +150,13 @@ def _verify(config: dict[str, Any], *, skip_tests: bool, dry_run: bool) -> int:
     if dry_run:
         return 0
     doctor = subprocess.run(
-        [python, "-m", "makucut_keys", "doctor"],
+        [python, "-m", "keyrotator", "doctor"],
         cwd=PROJECT_ROOT,
         env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT / "src")},
         check=False,
     )
     if doctor.returncode:
-        print("doctor reported missing Makucut environment files; restore 1Password entries next")
+        print("doctor reported failed checks; run keyrotator doctor --json for details")
     return 0
 
 
@@ -155,6 +168,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-only", action="store_true", help="show the resolved plan without installing")
     parser.add_argument("--skip-install", action="store_true")
     parser.add_argument("--skip-tests", action="store_true")
+    parser.add_argument(
+        "--link-only",
+        action="store_true",
+        help="create or repair only the local command symlinks",
+    )
     parser.add_argument("--with-1password", action="store_true", help="also install the 1Password CLI")
     args = parser.parse_args(argv)
 
@@ -165,9 +183,12 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("this bootstrap targets macOS; Linux needs a separate runtime design")
 
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    if args.link_only:
+        _link_commands(args.dry_run)
+        return 0
     if not args.skip_install:
         _install_packages(config, with_1password=args.with_1password, dry_run=args.dry_run)
-        _link_command(args.dry_run)
+        _link_commands(args.dry_run)
 
     result = _verify(config, skip_tests=args.skip_tests, dry_run=args.dry_run)
     print("\nNext: complete cloud CLI logins listed in config/bootstrap(.example).json")

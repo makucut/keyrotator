@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from keyrotator.paths import ensure_private_directory
+
 
 def _parse_date(value: str | None) -> date | None:
     if not value:
@@ -14,6 +16,15 @@ def _parse_date(value: str | None) -> date | None:
 
 def load_registry(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_registry(path: Path, registry: dict[str, Any]) -> None:
+    ensure_private_directory(path.parent)
+    path.write_text(
+        json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
 
 
 def enrich_registry(
@@ -110,10 +121,7 @@ def mark_rotated(path: Path, key_id: str, today: date | None = None) -> None:
         break
     else:
         raise KeyError(key_id)
-    path.write_text(
-        json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    _write_registry(path, registry)
 
 
 def set_channel_enabled(path: Path, key_id: str, enabled: bool) -> None:
@@ -122,19 +130,13 @@ def set_channel_enabled(path: Path, key_id: str, enabled: bool) -> None:
         if item.get("id") != key_id:
             continue
         item["enabled"] = bool(enabled)
-        path.write_text(
-            json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        _write_registry(path, registry)
         return
     for item in registry.get("extra_keys", []):
         if item.get("id") != key_id:
             continue
         item["enabled"] = bool(enabled)
-        path.write_text(
-            json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        _write_registry(path, registry)
         return
     raise KeyError(key_id)
 
@@ -171,10 +173,7 @@ def register_extra_key(path: Path, record: dict[str, Any]) -> dict[str, Any]:
         "action_hint": str(record.get("action_hint", "")),
     }
     registry.setdefault("extra_keys", []).append(item)
-    path.write_text(
-        json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    _write_registry(path, registry)
     return item
 
 
@@ -184,10 +183,7 @@ def set_extra_enabled(path: Path, key_id: str, enabled: bool) -> None:
         if item.get("id") != key_id:
             continue
         item["enabled"] = bool(enabled)
-        path.write_text(
-            json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        _write_registry(path, registry)
         return
     raise KeyError(key_id)
 

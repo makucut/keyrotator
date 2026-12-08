@@ -7,22 +7,27 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from keyrotator.paths import (
+    LEGACY_STATE_DIR_ENV,
+    ensure_private_directory,
+    state_dir,
+)
+
 
 def default_state_path() -> Path:
-    base = Path(
-        os.environ.get(
-            "MAKUCUT_KEYROTATOR_STATE_DIR",
-            "~/.local/state/makucut-key-rotator",
-        )
-    ).expanduser()
+    legacy = os.environ.get(LEGACY_STATE_DIR_ENV)
+    base = (
+        Path(legacy).expanduser()
+        if legacy is not None
+        else state_dir()
+    )
     return base / "state.db"
 
 
 class StateStore:
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or default_state_path()
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.path.parent.chmod(0o700)
+        ensure_private_directory(self.path.parent)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:

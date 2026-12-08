@@ -1,0 +1,169 @@
+{
+  "tracking_since": "2026-12-06",
+  "assets": [
+    {
+      "id": "cloudflare-deploy-token",
+      "provider": "Cloudflare",
+      "label": "makucut deployment / operator token",
+      "kind": "api_token",
+      "profiles": ["intl"],
+      "coverage": "auto",
+      "evidence": "Cloudflare user token metadata",
+      "match_names": ["makucut"],
+      "guidance": "Used for deployment; rotate if exposed, unused scope grows, or metadata changes unexpectedly."
+    },
+    {
+      "id": "cloudflare-r2-legacy-token",
+      "provider": "Cloudflare R2",
+      "label": "legacy R2 management token",
+      "kind": "api_token",
+      "profiles": ["intl"],
+      "coverage": "auto",
+      "evidence": "Cloudflare user token metadata",
+      "match_names": ["r2管理"],
+      "status": "pending_revoke",
+      "guidance": "Pending revoke after the final application-level release check."
+    },
+    {
+      "id": "gcp-generative-api-key",
+      "provider": "Google Cloud",
+      "label": "Generative Language API key",
+      "kind": "api_key",
+      "profiles": ["intl"],
+      "coverage": "auto",
+      "evidence": "gcloud API key metadata",
+      "inventory": [
+        {
+          "type": "api_keys",
+          "project": "your-gcp-project-id",
+          "match_prefix": "makucut-gemini-"
+        }
+      ],
+      "guidance": "Already in the 30-day model-key rotation table; asset view only adds provider creation age."
+    },
+    {
+      "id": "gcp-compute-sa-key",
+      "provider": "Google Cloud",
+      "label": "Cloud Run runtime service account key",
+      "kind": "service_account_key",
+      "profiles": ["intl"],
+      "coverage": "auto",
+      "evidence": "gcloud service account key metadata",
+      "inventory": [
+        {
+          "type": "service_account_keys",
+          "project": "makucut-preview",
+          "iam_account": "537146775622-compute@developer.gserviceaccount.com"
+        }
+      ],
+      "guidance": "Google-managed key; review user-managed keys separately if created later."
+    },
+    {
+      "id": "supabase-database-url",
+      "provider": "Supabase / PostgreSQL",
+      "label": "DATABASE_URL",
+      "kind": "database_url",
+      "profiles": ["intl"],
+      "env_var": "DATABASE_URL",
+      "coverage": "presence",
+      "guidance": "Presence and profile tracking only; Supabase management token is not configured, so true creation age is unavailable."
+    },
+    {
+      "id": "session-secret",
+      "provider": "Makucut",
+      "label": "SESSION_SECRET",
+      "kind": "app_secret",
+      "profiles": ["intl"],
+      "env_var": "SESSION_SECRET",
+      "coverage": "presence",
+      "guidance": "Presence tracking only; rotate in a maintenance window because sessions may invalidate."
+    },
+    {
+      "id": "makucut-edge-secret",
+      "provider": "Cloudflare Worker",
+      "label": "MAKUCUT_EDGE_SECRET",
+      "kind": "app_secret",
+      "profiles": ["intl"],
+      "location": "Worker secret",
+      "coverage": "presence",
+      "guidance": "Managed outside .env; Worker secret metadata does not expose creation age."
+    },
+    {
+      "id": "ops-admin-token",
+      "provider": "Makucut ops",
+      "label": "OPS_ADMIN_TOKEN",
+      "kind": "app_secret",
+      "profiles": ["cn", "intl"],
+      "env_var": "OPS_ADMIN_TOKEN",
+      "coverage": "presence",
+      "guidance": "Presence tracking for cn/intl; rotate only with operator handoff and smoke checks."
+    },
+    {
+      "id": "makucut-internal-token",
+      "provider": "Makucut service mesh",
+      "label": "MAKUCUT_INTERNAL_TOKEN",
+      "kind": "app_secret",
+      "profiles": ["cn", "intl"],
+      "env_var": "MAKUCUT_INTERNAL_TOKEN",
+      "coverage": "presence",
+      "guidance": "Presence tracking only; coordinate both runtime environments before rotating."
+    },
+    {
+      "id": "x-oauth-client-secret",
+      "provider": "X OAuth",
+      "label": "X_OAUTH_CLIENT_SECRET",
+      "kind": "oauth_client_secret",
+      "profiles": ["intl"],
+      "env_var": "X_OAUTH_CLIENT_SECRET",
+      "coverage": "presence",
+      "guidance": "X developer portal does not expose client-secret creation age through the current CLI."
+    },
+    {
+      "id": "creem-api-key",
+      "provider": "Creem",
+      "label": "CREEM_API_KEY",
+      "kind": "payment_api_key",
+      "profiles": ["intl"],
+      "env_var": "CREEM_API_KEY",
+      "coverage": "presence",
+      "guidance": "Merchant key presence tracking; creation age and merchant balance require Creem dashboard/API support."
+    },
+    {
+      "id": "creem-webhook-secret",
+      "provider": "Creem",
+      "label": "CREEM_WEBHOOK_SECRET",
+      "kind": "webhook_secret",
+      "profiles": ["intl"],
+      "env_var": "CREEM_WEBHOOK_SECRET",
+      "coverage": "presence",
+      "guidance": "Presence tracking only; reset in Creem and update Cloud Run atomically."
+    },
+    {
+      "id": "ci-cli-identity",
+      "provider": "GitHub CLI",
+      "label": "local gh auth identity",
+      "kind": "cli_identity",
+      "profiles": ["local"],
+      "coverage": "not_covered",
+      "guidance": "gh CLI exists, but token creation/last-used metadata is not registered for this asset view."
+    },
+    {
+      "id": "backup-secret-store",
+      "provider": "Backup password / 1Password",
+      "label": "backup secret store",
+      "kind": "recovery_store",
+      "coverage": "not_covered",
+      "guidance": "No backup passphrase or 1Password integration is registered."
+    },
+    {
+      "id": "creator-credentials-master-key",
+      "provider": "Makucut BYOK",
+      "label": "CREATOR_CREDENTIALS_MASTER_KEY",
+      "kind": "encryption_root",
+      "profiles": ["cn", "intl"],
+      "env_var": "CREATOR_CREDENTIALS_MASTER_KEY",
+      "coverage": "special",
+      "guidance": "Never direct-rotate. Requires BYOK re-encryption migration with old key retained until verification."
+    }
+  ]
+}

@@ -9,6 +9,24 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from keyrotator.paths import (
+    ensure_private_directory,
+    ensure_runtime_directories,
+    is_private_mode,
+    runtime_paths,
+    write_private_file_exclusive,
+)
+from keyrotator.resources import (
+    REGISTRY_RESOURCE,
+    REQUIRED_RESOURCES,
+    SCHEMA_RESOURCE,
+    SKILL_RESOURCE,
+    read_resource_bytes,
+    read_resource_text,
+    resource_exists,
+    resource_path,
+)
+
 from . import __version__
 from .access import (
     create_grant,
@@ -22,7 +40,6 @@ from .config import (
     PROJECT_ROOT,
     CLI_TOOLS,
     ENV_PROFILES,
-    FILES_TO_CHECK,
     KEYCHAIN_SERVICES,
     MANAGED_ENV_KEYS,
     REGISTRY_PATH,
@@ -55,52 +72,241 @@ def _keychain_status() -> dict[str, bool]:
     }
 
 
-def _run_script(action: str, script: Path, extra: list[str]) -> int:
-    if not script.is_file():
-        print(f"missing script: {script}", file=sys.stderr)
+def _run_script(action: str, script: str, extra: list[str]) -> int:
+    if not resource_exists(script):
+        print(f"missing packaged script: {script}", file=sys.stderr)
         return 1
 
     store = StateStore()
     try:
-        result = subprocess.run(
-            ["bash", str(script), *extra],
-            check=False,
-            text=True,
-        )
+        with resource_path(script) as script_path:
+            result = subprocess.run(
+                ["bash", str(script_path), *extra],
+                check=False,
+                text=True,
+            )
     except OSError:
-        store.record(action, "failed", {"reason": "script_not_found"})
+        store.record(action, "failed", {"reason": "resource_not_readable"})
         return 1
     store.record(action, "success" if result.returncode == 0 else "failed")
     return result.returncode
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
+def _entry_status(name: str) -> dict[str, object]:
+    candidates: list[Path] = []
+    invoked_path = Path(sys.argv[0]) if sys.argv[0] else None
+    invoked_name = invoked_path.name if invoked_path else ""
+    if invoked_name == name and invoked_path:
+        candidates.append(invoked_path)
+    if invoked_path and invoked_name in {"keyrotator", "makucut-keys"}:
+        sibling = invoked_path.with_name(name)
+        if sibling not in candidates:
+            candidates.append(sibling)
+    for directory in os.get_exec_path():
+        candidate = Path(directory) / name
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    dangling: dict[str, object] | None = None
+    for candidate in candidates:
+        if candidate.is_symlink() and not candidate.exists():
+            if dangling is None:
+                dangling = {
+                    "name": name,
+                    "path": str(candidate),
+                    "target": None,
+                    "ok": False,
+                    "error": "dangling_symlink",
+                }
+            continue
+        if not candidate.is_file():
+            continue
+        try:
+            target = candidate.resolve(strict=True)
+        except OSError as error:
+            return {
+                "name": name,
+                "path": str(candidate),
+                "target": None,
+                "ok": False,
+                "error": str(error),
+            }
+        return {
+            "name": name,
+            "path": str(candidate),
+            "target": str(target),
+            "ok": os.access(target, os.X_OK),
+            "error": None if os.access(target, os.X_OK) else "not_executable",
+        }
+    if dangling is not None:
+        return dangling
+    return {
+        "name": name,
+        "path": None,
+        "target": None,
+        "ok": False,
+        "error": "not_found",
+    }
+
+
+def _directory_status(path: Path) -> dict[str, object]:
+    try:
+        ensure_private_directory(path)
+    except OSError as error:
+        return {
+            "path": str(path),
+            "exists": path.is_dir(),
+            "mode": None,
+            "private": False,
+            "ok": False,
+            "error": str(error),
+        }
+    mode = path.stat().st_mode & 0o777
+    return {
+        "path": str(path),
+        "exists": True,
+        "mode": f"{mode:04o}",
+        "private": is_private_mode(path),
+        "ok": is_private_mode(path),
+        "error": None,
+    }
+
+
+def _schema_status() -> dict[str, object]:
+    if not resource_exists(SCHEMA_RESOURCE):
+        return {
+            "ok": False,
+            "registry_version": None,
+            "state_version": None,
+            "error": "missing_schema_resource",
+        }
+    try:
+        schema = json.loads(read_resource_text(SCHEMA_RESOURCE))
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        return {
+            "ok": False,
+            "registry_version": None,
+            "state_version": None,
+            "error": str(error),
+        }
+    return {
+        "ok": schema.get("registry_version") == 1,
+        "registry_version": schema.get("registry_version"),
+        "state_version": schema.get("state_version"),
+        "error": None,
+    }
+
+
+def _file_status(path: Path, expected_mode: int) -> dict[str, object]:
+    exists = path.is_file()
+    if not exists:
+        return {
+            "path": str(path),
+            "exists": False,
+            "mode": None,
+            "ok": True,
+        }
+    mode = path.stat().st_mode & 0o777
+    return {
+        "path": str(path),
+        "exists": True,
+        "mode": f"{mode:04o}",
+        "ok": mode == expected_mode,
+    }
+
+
+def _doctor_payload() -> dict[str, object]:
+    paths = ensure_runtime_directories()
+    ensure_private_directory(paths.registry.parent)
+    path_status = {
+        "config": _directory_status(paths.config),
+        "state": _directory_status(paths.state),
+        "cache": _directory_status(paths.cache),
+        "log": _directory_status(paths.log),
+        "lock": _directory_status(paths.lock),
+    }
+    registry = _file_status(paths.registry, 0o600)
+    registry["parent_private"] = is_private_mode(paths.registry.parent)
+    registry["ok"] = bool(registry["ok"]) and bool(
+        registry["parent_private"]
+    )
+    state_file = _file_status(paths.state / "state.db", 0o600)
+    resources = {
+        resource: resource_exists(resource)
+        for resource in REQUIRED_RESOURCES
+    }
+    entries = {
+        "keyrotator": _entry_status("keyrotator"),
+        "makucut-keys": _entry_status("makucut-keys"),
+    }
+    schema = _schema_status()
+    python_ok = sys.version_info >= (3, 11)
+    checks = {
+        "python": python_ok,
+        "console_entry": all(
+            bool(entry["ok"])
+            for entry in entries.values()
+        ),
+        "package_resources": all(resources.values()),
+        "paths": all(status["ok"] for status in path_status.values())
+        and bool(registry["ok"])
+        and bool(state_file["ok"]),
+        "schema": bool(schema["ok"]),
+    }
     root = makucut_root()
     tools = {name: shutil.which(name) is not None for name in CLI_TOOLS}
-    files = {str(path): path.is_file() for path in FILES_TO_CHECK}
     env_files = {
         profile: (root / filename).is_file()
         for profile, filename in ENV_PROFILES.items()
     }
-    payload = {
+    return {
+        "ok": all(checks.values()),
         "version": __version__,
+        "python": {
+            "version": ".".join(str(part) for part in sys.version_info[:3]),
+            "required": "3.11",
+            "ok": python_ok,
+        },
+        "checks": checks,
+        "console_entries": entries,
+        "package_resources": resources,
+        "paths": {
+            "directories": path_status,
+            "registry": registry,
+            "state_file": state_file,
+        },
+        "schema": schema,
         "makucut_root": str(root),
         "tools": tools,
-        "files": files,
         "env_files": env_files,
     }
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    try:
+        payload = _doctor_payload()
+    except (OSError, ValueError) as error:
+        payload = {
+            "ok": False,
+            "version": __version__,
+            "error": str(error),
+        }
     if args.json:
         _emit_json(payload)
     else:
         print(f"makucut-key-rotator {__version__}")
-        print(f"Makucut root: {root}")
-        print("Tools:")
-        for name, ok in tools.items():
+        if "checks" not in payload:
+            print(f"doctor failed: {payload['error']}", file=sys.stderr)
+            return 1
+        for name, ok in payload["checks"].items():
+            print(f"  {'OK' if ok else 'FAILED':7} {name}")
+        print("Package resources:")
+        for name, ok in payload["package_resources"].items():
             print(f"  {'OK' if ok else 'MISSING':7} {name}")
-        print("Environment files:")
-        for profile, ok in env_files.items():
-            print(f"  {'OK' if ok else 'MISSING':7} {profile}")
-    return 0 if all(env_files.values()) else 1
+        print("Paths:")
+        for name, status in payload["paths"]["directories"].items():
+            print(f"  {'OK' if status['ok'] else 'FAILED':7} {name}: {status['path']}")
+    return 0 if payload["ok"] else 1
 
 
 def cmd_env_check(args: argparse.Namespace) -> int:
@@ -297,13 +503,15 @@ def cmd_audit_tail(args: argparse.Namespace) -> int:
 
 
 def cmd_install_skill(args: argparse.Namespace) -> int:
-    source = PROJECT_ROOT / "skills" / "keyrotator-secrets" / "SKILL.md"
     target = Path(args.target or "~/.config/opencode/skills/keyrotator-secrets/SKILL.md").expanduser()
-    if not source.is_file():
-        print(f"skill source missing: {source}", file=sys.stderr)
+    if not resource_exists(SKILL_RESOURCE):
+        print(
+            f"packaged skill is missing: {SKILL_RESOURCE}",
+            file=sys.stderr,
+        )
         return 1
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    target.write_bytes(read_resource_bytes(SKILL_RESOURCE))
     os.chmod(target, 0o600)
     print(f"installed skill={target}")
     return 0
@@ -456,8 +664,128 @@ def cmd_register_extra(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="makucut-keys")
+def _cmd_init(argv: list[str], prog: str) -> int:
+    parser = argparse.ArgumentParser(prog=f"{prog} init")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        paths = ensure_runtime_directories()
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    try:
+        created = False
+        if not paths.registry.exists():
+            write_private_file_exclusive(
+                paths.registry,
+                read_resource_bytes(REGISTRY_RESOURCE),
+            )
+            created = True
+        elif paths.registry.is_dir():
+            print(
+                f"registry path is a directory: {paths.registry}",
+                file=sys.stderr,
+            )
+            return 1
+        else:
+            os.chmod(paths.registry, 0o600)
+    except FileExistsError:
+        created = False
+    except OSError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    payload = {
+        "ok": True,
+        "created": created,
+        "registry": str(paths.registry),
+        "config_dir": str(paths.config),
+        "state_dir": str(paths.state),
+        "cache_dir": str(paths.cache),
+        "log_dir": str(paths.log),
+        "lock_dir": str(paths.lock),
+    }
+    if args.json:
+        _emit_json(payload)
+    else:
+        state = "created" if created else "kept existing"
+        print(f"{state} registry: {paths.registry}")
+        print(f"config: {paths.config}")
+        print(f"state: {paths.state}")
+    return 0
+
+
+def _cmd_migrate_paths(argv: list[str], prog: str) -> int:
+    parser = argparse.ArgumentParser(prog=f"{prog} migrate paths")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.dry_run:
+        print(
+            "migrate paths requires --dry-run in this release",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        paths = runtime_paths()
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    legacy_registry = PROJECT_ROOT / "rotation-registry.json"
+    legacy_state = Path("~/.local/state/makucut-key-rotator").expanduser()
+    actions = [
+        {
+            "kind": "registry",
+            "source": str(legacy_registry),
+            "target": str(paths.registry),
+            "source_exists": legacy_registry.is_file(),
+            "action": "copy-if-present",
+        },
+        {
+            "kind": "state",
+            "source": str(legacy_state),
+            "target": str(paths.state),
+            "source_exists": legacy_state.is_dir(),
+            "action": "inspect-only",
+        },
+    ]
+    payload = {
+        "dry_run": True,
+        "changed": False,
+        "actions": actions,
+    }
+    if args.json:
+        _emit_json(payload)
+    else:
+        print("migration preview only; no files were changed")
+        for action in actions:
+            print(
+                f"  {action['kind']}: {action['source']} -> "
+                f"{action['target']} ({action['action']})"
+            )
+    return 0
+
+
+def _run_extension_command(
+    argv: list[str],
+    *,
+    prog: str,
+) -> int | None:
+    if not argv:
+        return None
+    if argv[0] == "init":
+        return _cmd_init(argv[1:], prog)
+    if argv[0] == "migrate":
+        if len(argv) < 2 or argv[1] != "paths":
+            print(f"{prog} migrate supports only the paths command", file=sys.stderr)
+            return 2
+        return _cmd_migrate_paths(argv[2:], prog)
+    return None
+
+
+def build_parser(prog: str = "makucut-keys") -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command")
 
@@ -636,9 +964,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+def main(
+    argv: list[str] | None = None,
+    *,
+    prog: str = "makucut-keys",
+) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    extension_result = _run_extension_command(arguments, prog=prog)
+    if extension_result is not None:
+        return extension_result
+    parser = build_parser(prog=prog)
+    args = parser.parse_args(arguments)
     if not hasattr(args, "func"):
         parser.print_help()
         return 0

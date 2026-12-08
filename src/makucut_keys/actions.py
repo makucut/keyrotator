@@ -8,7 +8,13 @@ import urllib.request
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from .config import PROJECT_ROOT, SCRIPTS, makucut_root
+from keyrotator.resources import (
+    CLOUDFLARE_POLICY_RESOURCE,
+    resource_exists,
+    resource_path,
+)
+
+from .config import SCRIPTS, makucut_root
 from .envfile import read_value, replace_value
 from .keychain import KeychainClient
 
@@ -26,7 +32,6 @@ OPENROUTER_PENDING_SERVICE = (
 CLOUDFLARE_AI_SERVICE = "io.keyrotator.cloudflare.workers-ai"
 CLOUDFLARE_AI_PENDING_SERVICE = "io.keyrotator.cloudflare.workers-ai.pending"
 DEEPSEEK_STANDBY_SERVICE = "io.keyrotator.makucut.deepseek.standby"
-CLOUDFLARE_AI_POLICY = PROJECT_ROOT / "cloudflare" / "workers-ai-policy.json"
 DASHSCOPE_PENDING_SERVICE = (
     "io.keyrotator.makucut.cn.DASHSCOPE_API_KEY.pending"
 )
@@ -1032,7 +1037,7 @@ def _cloudflare_ai_probe(token: str, account_id: str) -> None:
 def rotate_cloudflare_ai() -> str:
     if shutil.which("cf") is None:
         raise RuntimeError("cf CLI is required")
-    if not CLOUDFLARE_AI_POLICY.is_file():
+    if not resource_exists(CLOUDFLARE_POLICY_RESOURCE):
         raise RuntimeError("Cloudflare AI policy file is missing")
 
     env_file = makucut_root() / ".env.intl"
@@ -1043,25 +1048,26 @@ def rotate_cloudflare_ai() -> str:
     name = f"makucut-workers-ai-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
     expires_on = (date.today() + timedelta(days=30)).isoformat() + "T00:00:00Z"
 
-    result = subprocess.run(
-        [
-            "cf",
-            "user",
-            "tokens",
-            "create",
-            "--name",
-            name,
-            "--policies",
-            f"@{CLOUDFLARE_AI_POLICY}",
-            "--expires-on",
-            expires_on,
-            "--quiet",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    with resource_path(CLOUDFLARE_POLICY_RESOURCE) as policy_path:
+        result = subprocess.run(
+            [
+                "cf",
+                "user",
+                "tokens",
+                "create",
+                "--name",
+                name,
+                "--policies",
+                f"@{policy_path}",
+                "--expires-on",
+                expires_on,
+                "--quiet",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "Cloudflare token creation failed")
     created = json.loads(result.stdout)
@@ -1147,20 +1153,21 @@ def action_ready(action: str, keychain: KeychainClient | None = None) -> bool:
     if action == "cloudflare_ai":
         return (
             shutil.which("cf") is not None
-            and CLOUDFLARE_AI_POLICY.is_file()
+            and resource_exists(CLOUDFLARE_POLICY_RESOURCE)
         )
     return False
 
 
 def run_rotation_action(action: str) -> str:
     if action == "deepseek_site":
-        result = subprocess.run(
-            ["bash", str(SCRIPTS["deepseek-switch"])],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        with resource_path(SCRIPTS["deepseek-switch"]) as script_path:
+            result = subprocess.run(
+                ["bash", str(script_path)],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
         output = "\n".join(
             part.strip()
             for part in (result.stdout, result.stderr)

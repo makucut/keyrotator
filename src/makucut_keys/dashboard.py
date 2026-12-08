@@ -6,13 +6,18 @@ import sys
 from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlparse
+
+from keyrotator.resources import (
+    DASHBOARD_RESOURCE,
+    read_resource_bytes,
+    resource_exists,
+)
 
 from .actions import MANUAL_STANDBY_ACTIONS, action_ready, run_rotation_action
 from .actions import STANDBY_HINTS, stage_standby_secret
 from .balances import BalanceRateLimited, get_balances, refresh_balances
-from .config import PROJECT_ROOT, makucut_root
+from .config import REGISTRY_PATH, makucut_root
 from .coverage import get_assets
 from .registry import (
     enrich_extra_keys,
@@ -23,11 +28,6 @@ from .registry import (
     set_extra_enabled,
 )
 from .state import StateStore
-
-
-REGISTRY_PATH = PROJECT_ROOT / "rotation-registry.json"
-DASHBOARD_PATH = PROJECT_ROOT / "dashboard" / "index.html"
-
 
 def dashboard_registry() -> dict[str, object]:
     raw_registry = load_registry(REGISTRY_PATH)
@@ -103,7 +103,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_html(self) -> None:
-        body = DASHBOARD_PATH.read_bytes()
+        body = read_resource_bytes(DASHBOARD_RESOURCE)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -348,8 +348,11 @@ def serve(host: str = "127.0.0.1", port: int = 8787) -> int:
     if not REGISTRY_PATH.is_file():
         print(f"missing registry: {REGISTRY_PATH}", file=sys.stderr)
         return 1
-    if not DASHBOARD_PATH.is_file():
-        print(f"missing dashboard: {DASHBOARD_PATH}", file=sys.stderr)
+    if not resource_exists(DASHBOARD_RESOURCE):
+        print(
+            f"missing packaged dashboard: {DASHBOARD_RESOURCE}",
+            file=sys.stderr,
+        )
         return 1
     server = ThreadingHTTPServer((host, port), DashboardHandler)
     print(f"Makucut key dashboard: http://{host}:{port}")

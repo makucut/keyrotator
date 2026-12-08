@@ -12,12 +12,14 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from .config import PROJECT_ROOT, makucut_root
+from keyrotator.paths import cache_dir, ensure_private_directory
+
+from .config import makucut_root
 from .envfile import read_value
 from .keychain import KeychainClient
 
 
-BALANCE_CACHE_PATH = PROJECT_ROOT / "var" / "balance-cache.json"
+BALANCE_CACHE_PATH = cache_dir() / "balance-cache.json"
 BALANCE_CACHE_SECONDS = 30 * 60
 OPENROUTER_MANAGEMENT_SERVICE = (
     "io.keyrotator.makucut.intl.OPENROUTER_MANAGEMENT_KEY"
@@ -472,7 +474,7 @@ def _cache_age(cached: dict[str, Any], now: datetime) -> timedelta:
 
 
 def _write_cache(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_directory(path.parent)
     fd, temporary = tempfile.mkstemp(prefix=path.name, dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

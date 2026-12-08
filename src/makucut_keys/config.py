@@ -3,9 +3,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from keyrotator.paths import registry_path
+from keyrotator.resources import (
+    BACKUP_SCRIPT_RESOURCE,
+    DASHBOARD_RESOURCE,
+    DEEPSEEK_SCRIPT_RESOURCE,
+    REGISTRY_RESOURCE,
+    REQUIRED_RESOURCES,
+    SKILL_RESOURCE,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_PATH = Path(os.environ.get("KEYROTATOR_REGISTRY", str(PROJECT_ROOT / "rotation-registry.json")))
+REGISTRY_PATH = registry_path()
 
 def makucut_root() -> Path:
     return Path(os.environ.get("MAKUCUT_ROOT", "~/makucut")).expanduser()
@@ -51,24 +61,24 @@ CLI_TOOLS = (
 )
 
 SCRIPTS = {
-    "backup": PROJECT_ROOT / "scripts" / "backup-makucut-secrets.sh",
-    "deepseek-switch": PROJECT_ROOT / "scripts" / "switch-deepseek.sh",
+    "backup": BACKUP_SCRIPT_RESOURCE,
+    "deepseek-switch": DEEPSEEK_SCRIPT_RESOURCE,
 }
 
-FILES_TO_CHECK = (
-    PROJECT_ROOT / "README.md",
-    PROJECT_ROOT / "AGENTS.md",
-    PROJECT_ROOT / "config" / "bootstrap.json",
-    PROJECT_ROOT / "rotation-registry.json",
-    PROJECT_ROOT / "dashboard" / "index.html",
-    PROJECT_ROOT / "docs" / "README.md",
-    PROJECT_ROOT / "docs" / "status.md",
-    PROJECT_ROOT / "docs" / "operations.md",
-    *SCRIPTS.values(),
-    PROJECT_ROOT / "scripts" / "bootstrap.sh",
-    PROJECT_ROOT / "scripts" / "bootstrap.py",
-    PROJECT_ROOT / "scripts" / "onepassword-export.py",
-    PROJECT_ROOT / "scripts" / "onepassword-import.py",
-    PROJECT_ROOT / "skills" / "keyrotator-secrets" / "SKILL.md",
-)
+FILES_TO_CHECK = REQUIRED_RESOURCES
+
+__all__ = [
+    "CLI_TOOLS",
+    "DASHBOARD_RESOURCE",
+    "ENV_PROFILES",
+    "FILES_TO_CHECK",
+    "KEYCHAIN_SERVICES",
+    "MANAGED_ENV_KEYS",
+    "PROJECT_ROOT",
+    "REGISTRY_PATH",
+    "REGISTRY_RESOURCE",
+    "SCRIPTS",
+    "SKILL_RESOURCE",
+    "makucut_root",
+]
 

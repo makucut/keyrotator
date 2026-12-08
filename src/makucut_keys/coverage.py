@@ -9,12 +9,22 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .config import PROJECT_ROOT, makucut_root
+from keyrotator.paths import (
+    cache_dir,
+    config_dir,
+    ensure_private_directory,
+)
+from keyrotator.resources import (
+    ASSET_REGISTRY_RESOURCE,
+    read_resource_text,
+)
+
+from .config import makucut_root
 from .envfile import read_key_status
 
 
-ASSET_REGISTRY_PATH = PROJECT_ROOT / "asset-registry.json"
-COVERAGE_CACHE_PATH = PROJECT_ROOT / "var" / "coverage-cache.json"
+ASSET_REGISTRY_PATH = config_dir() / "asset-registry.json"
+COVERAGE_CACHE_PATH = cache_dir() / "coverage-cache.json"
 COVERAGE_CACHE_SECONDS = 300
 
 
@@ -158,7 +168,11 @@ def _age_days(created_at: str | None, now: datetime) -> int | None:
 
 
 def _collect_assets(now: datetime) -> dict[str, Any]:
-    registry = json.loads(ASSET_REGISTRY_PATH.read_text(encoding="utf-8"))
+    if ASSET_REGISTRY_PATH.is_file():
+        registry_text = ASSET_REGISTRY_PATH.read_text(encoding="utf-8")
+    else:
+        registry_text = read_resource_text(ASSET_REGISTRY_RESOURCE)
+    registry = json.loads(registry_text)
     try:
         cf_tokens = _cloudflare_tokens()
     except (CoverageCollectionError, OSError, subprocess.TimeoutExpired) as error:
@@ -267,7 +281,7 @@ def _collect_assets(now: datetime) -> dict[str, Any]:
 
 
 def _write_cache(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_directory(path.parent)
     fd, temporary = tempfile.mkstemp(prefix=path.name, dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
