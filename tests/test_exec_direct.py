@@ -200,25 +200,63 @@ class DirectExecTests(AccessTestBase):
         self.assertEqual(json.loads(stderr)["error"], "AUTH_REQUIRED")
         self.assertNotIn("Traceback", stderr)
 
+    def test_genuine_child_126_is_not_audited_as_output_suppression(
+        self,
+    ) -> None:
+        code, stdout, stderr = self.invoke(
+            [
+                "--key",
+                "alpha-key",
+                "--",
+                sys.executable,
+                "-c",
+                "raise SystemExit(126)",
+            ],
+            environment={AGENT_CREDENTIAL_ENV: self.issued.credential},
+        )
+
+        self.assertEqual((code, stdout, stderr), (126, "", ""))
+        event = next(
+            row
+            for row in reversed(self.audit_rows())
+            if row["action"] == "access.exec"
+        )
+        self.assertEqual(event["metadata"]["exit_code"], 126)
+        self.assertFalse(event["metadata"]["output_suppressed"])
+        self.assertEqual(event["reason_code"], "CHILD_EXIT_NONZERO")
+
+    def test_detected_leak_is_audited_as_output_suppression(self) -> None:
+        code, stdout, stderr = self.invoke(
+            [
+                "--key",
+                "alpha-key",
+                "--",
+                sys.executable,
+                "-c",
+                "import os; print(os.environ['ALPHA_API_KEY'])",
+            ],
+            environment={AGENT_CREDENTIAL_ENV: self.issued.credential},
+        )
+
+        self.assertEqual(code, 126)
+        self.assertNotIn("alpha-secret", stdout)
+        self.assertIn("output suppressed", stderr)
+        event = next(
+            row
+            for row in reversed(self.audit_rows())
+            if row["action"] == "access.exec"
+        )
+        self.assertTrue(event["metadata"]["output_suppressed"])
+        self.assertEqual(event["reason_code"], "OUTPUT_SUPPRESSED")
+        self.assertEqual(
+            event["metadata"]["suppressed_streams"],
+            ["stdout", "stderr"],
+        )
+
     def test_legacy_grant_exec_forms_still_route_to_compatibility_path(
         self,
     ) -> None:
-        with patch("makucut_keys.cli.main", return_value=0) as legacy_main:
-            exit_code = target_main(
-                [
-                    "exec",
-                    "--grant-id=grant-old",
-                    "--profile=intl",
-                    "--provider=openrouter",
-                    "--",
-                    "/bin/true",
-                ]
-            )
-
-        self.assertEqual(exit_code, 0)
-        legacy_main.assert_called_once()
-        self.assertEqual(
-            legacy_main.call_args.args[0],
+        legacy_cases = (
             [
                 "exec",
                 "--grant-id=grant-old",
@@ -227,7 +265,32 @@ class DirectExecTests(AccessTestBase):
                 "--",
                 "/bin/true",
             ],
+            [
+                "exec",
+                "--gra",
+                "grant-old",
+                "--prof",
+                "intl",
+                "--prov",
+                "openrouter",
+                "--",
+                "/bin/true",
+            ],
         )
+        for legacy_arguments in legacy_cases:
+            with self.subTest(arguments=legacy_arguments):
+                with patch(
+                    "makucut_keys.cli.main",
+                    return_value=0,
+                ) as legacy_main:
+                    exit_code = target_main(legacy_arguments)
+                self.assertEqual(exit_code, 0)
+                legacy_main.assert_called_once()
+                self.assertEqual(
+                    legacy_main.call_args.args[0],
+                    legacy_arguments,
+                )
+
         with patch(
             "keyrotator.cli.commands.exec.run_exec_command",
             return_value=0,
@@ -237,9 +300,10 @@ class DirectExecTests(AccessTestBase):
                     "exec",
                     "--key",
                     "alpha-key",
-                    "--",
                     "/bin/echo",
-                    "--grant-id",
+                    "--prof",
+                    "--prov",
+                    "--gra",
                 ]
             )
         self.assertEqual(exit_code, 0)

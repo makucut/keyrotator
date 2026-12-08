@@ -464,7 +464,7 @@ class SecretAccessService:
             stderr=stderr,
         )
         try:
-            exit_code = executor.run(
+            execution = executor.run(
                 command,
                 environment=environment,
                 secrets=tuple(secret.value for secret in prepared),
@@ -482,6 +482,11 @@ class SecretAccessService:
                 metadata=self._key_metadata(keys, env_vars=env_vars),
             )
             raise
+        exit_code = int(execution)
+        leak_detected = bool(getattr(execution, "leak_detected", False))
+        suppressed_streams = tuple(
+            getattr(execution, "suppressed_streams", ())
+        )
         result = "success" if exit_code == 0 else "failure"
         self._record_event(
             actor_type=actor_type,
@@ -495,7 +500,7 @@ class SecretAccessService:
                 if exit_code == 0
                 else (
                     "OUTPUT_SUPPRESSED"
-                    if exit_code == 126
+                    if leak_detected
                     else "CHILD_EXIT_NONZERO"
                 )
             ),
@@ -507,6 +512,8 @@ class SecretAccessService:
                     else "direct-agent-or-human"
                 ),
                 "exit_code": exit_code,
+                "output_suppressed": leak_detected,
+                "suppressed_streams": list(suppressed_streams),
             },
         )
         return exit_code

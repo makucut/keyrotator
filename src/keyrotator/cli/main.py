@@ -4,11 +4,31 @@ import sys
 
 
 MINIMUM_PYTHON = (3, 11)
-LEGACY_EXEC_OPTIONS = (
+LEGACY_EXEC_VALUE_OPTIONS = (
     "--grant-id",
-    "--force-grant",
     "--profile",
     "--provider",
+)
+LEGACY_EXEC_FLAG_OPTIONS = ("--force-grant",)
+NEW_EXEC_VALUE_OPTIONS = (
+    "--db",
+    "--session-db",
+    "--credential-fd",
+    "--key",
+)
+NEW_EXEC_FLAG_OPTIONS = (
+    "--code-stdin",
+    "--credential-stdin",
+    "--session-stdin",
+    "--help",
+    "-h",
+)
+NEW_EXEC_OPTIONAL_VALUE_OPTIONS = (
+    "--scope",
+    "--scopes",
+    "--scope-type",
+    "--scope-value",
+    "--allowed-actions",
 )
 
 
@@ -23,17 +43,58 @@ def _check_python() -> bool:
     return False
 
 
-def _requests_legacy_exec(arguments: list[str]) -> bool:
-    option_arguments = (
-        arguments[: arguments.index("--")]
-        if "--" in arguments
-        else arguments
-    )
+def _option_matches(argument: str, names: tuple[str, ...]) -> bool:
+    option = argument.split("=", 1)[0]
+    return any(name.startswith(option) for name in names)
+
+
+def _contains_legacy_exec_option(arguments: list[str]) -> bool:
     return any(
-        argument == option or argument.startswith(f"{option}=")
-        for argument in option_arguments
-        for option in LEGACY_EXEC_OPTIONS
+        _option_matches(
+            argument,
+            LEGACY_EXEC_VALUE_OPTIONS + LEGACY_EXEC_FLAG_OPTIONS,
+        )
+        for argument in arguments
+        if argument.startswith("--")
     )
+
+
+def _requests_legacy_exec(arguments: list[str]) -> bool:
+    if "--" in arguments:
+        return _contains_legacy_exec_option(
+            arguments[: arguments.index("--")]
+        )
+
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if not argument.startswith("-"):
+            return False
+        if _option_matches(
+            argument,
+            LEGACY_EXEC_VALUE_OPTIONS + LEGACY_EXEC_FLAG_OPTIONS,
+        ):
+            return True
+        has_inline_value = "=" in argument
+        if _option_matches(argument, NEW_EXEC_VALUE_OPTIONS):
+            index += 1 if has_inline_value else 2
+            continue
+        if _option_matches(argument, NEW_EXEC_FLAG_OPTIONS):
+            index += 1
+            continue
+        if _option_matches(
+            argument,
+            NEW_EXEC_OPTIONAL_VALUE_OPTIONS,
+        ):
+            has_separate_value = (
+                not has_inline_value
+                and index + 1 < len(arguments)
+                and not arguments[index + 1].startswith("-")
+            )
+            index += 2 if has_separate_value else 1
+            continue
+        return False
+    return False
 
 
 def _run(prog: str, argv: list[str] | None) -> int:
@@ -64,7 +125,7 @@ def _run(prog: str, argv: list[str] | None) -> int:
         prog == "keyrotator"
         and arguments
         and arguments[0] == "exec"
-        and not _requests_legacy_exec(arguments)
+        and not _requests_legacy_exec(arguments[1:])
     ):
         from keyrotator.cli.commands.exec import run_exec_command
 

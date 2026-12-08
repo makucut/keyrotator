@@ -34,6 +34,11 @@ def encoded_secret_forms(secret: str) -> tuple[bytes, ...]:
         )
     }
     forms.update(form.encode("ascii") for form in percent_encoded)
+    fully_percent_encoded = {
+        "".join(f"%{byte:02X}" for byte in raw),
+        "".join(f"%{byte:02x}" for byte in raw),
+    }
+    forms.update(form.encode("ascii") for form in fully_percent_encoded)
     return tuple(form for form in forms if form)
 
 
@@ -79,6 +84,10 @@ class StreamingLeakFilter:
     def detected(self) -> bool:
         return self._detected
 
+    @property
+    def pending(self) -> bytes:
+        return self._buffer
+
     def _first_match(self, data: bytes) -> int | None:
         matches = [
             index
@@ -92,7 +101,7 @@ class StreamingLeakFilter:
         for length in range(maximum, 0, -1):
             suffix = data[-length:]
             if any(
-                pattern.startswith(suffix)
+                pattern.startswith(suffix) or pattern.endswith(suffix)
                 for pattern in self._patterns.patterns
             ):
                 return length
@@ -129,8 +138,102 @@ class StreamingLeakFilter:
         self._buffer = b""
         return safe
 
+    def discard(self) -> None:
+        self._buffer = b""
+
     def __repr__(self) -> str:
         return (
             "StreamingLeakFilter("
             f"detected={self._detected}, patterns=<redacted>)"
+        )
+
+
+class SharedStreamLeakFilter:
+    """Coordinate leak detection across stdout and stderr.
+
+    Pending suffixes are compared as both stdout+stderr and stderr+stdout.
+    Any match conservatively suppresses both streams. This can reject benign
+    byte sequences split across streams, but does not let reordered halves
+    reconstruct the secret.
+    """
+
+    def __init__(self, secrets: tuple[str, ...]) -> None:
+        self._patterns = SecretPatternSet.from_secrets(secrets)
+        self._filters = {
+            "stdout": StreamingLeakFilter(secrets),
+            "stderr": StreamingLeakFilter(secrets),
+        }
+        self._detected = False
+        self._cross_stream = False
+
+    @property
+    def detected(self) -> bool:
+        return self._detected
+
+    @property
+    def cross_stream(self) -> bool:
+        return self._cross_stream
+
+    @property
+    def suppressed_streams(self) -> tuple[str, ...]:
+        if not self._detected:
+            return ()
+        return ("stdout", "stderr")
+
+    def _detect_cross_stream(self) -> bool:
+        stdout_pending = self._filters["stdout"].pending
+        stderr_pending = self._filters["stderr"].pending
+        if not stdout_pending or not stderr_pending:
+            return False
+        combined = (
+            stdout_pending + stderr_pending,
+            stderr_pending + stdout_pending,
+        )
+        if any(
+            pattern in candidate
+            for pattern in self._patterns.patterns
+            for candidate in combined
+        ):
+            self._detected = True
+            self._cross_stream = True
+            return True
+        return False
+
+    def _suppress_all(self) -> None:
+        for leak_filter in self._filters.values():
+            leak_filter.discard()
+
+    def feed(self, stream: str, data: bytes) -> bytes:
+        if self._detected or not data:
+            return b""
+        leak_filter = self._filters[stream]
+        safe = leak_filter.feed(data)
+        if leak_filter.detected:
+            self._detected = True
+        if not self._detected:
+            self._detect_cross_stream()
+        if self._detected:
+            self._suppress_all()
+        return safe
+
+    def finish_all(self) -> dict[str, bytes]:
+        if self._detected:
+            return {}
+        if self._detect_cross_stream():
+            self._suppress_all()
+            return {}
+        tails: dict[str, bytes] = {}
+        for name, leak_filter in self._filters.items():
+            tails[name] = leak_filter.finish()
+            if leak_filter.detected:
+                self._detected = True
+                self._suppress_all()
+                return {}
+        return tails
+
+    def __repr__(self) -> str:
+        return (
+            "SharedStreamLeakFilter("
+            f"detected={self._detected}, "
+            f"cross_stream={self._cross_stream}, patterns=<redacted>)"
         )

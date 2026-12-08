@@ -5,10 +5,60 @@ import selectors
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Mapping, Sequence
-from typing import Any, BinaryIO, Protocol
+from typing import Any, Protocol, cast
 
-from .redaction import StreamingLeakFilter
+from .redaction import SharedStreamLeakFilter
+
+
+POST_EXIT_DRAIN_SECONDS = 0.5
+PROCESS_GROUP_TERM_GRACE_SECONDS = 0.2
+
+
+class ExecutionResult(int):
+    def __new__(
+        cls,
+        exit_code: int,
+        *,
+        leak_detected: bool = False,
+        cross_stream: bool = False,
+        suppressed_streams: tuple[str, ...] = (),
+    ) -> "ExecutionResult":
+        result = super().__new__(cls, exit_code)
+        cast(Any, result)._leak_detected = leak_detected
+        cast(Any, result)._cross_stream = cross_stream
+        cast(Any, result)._suppressed_streams = suppressed_streams
+        return result
+
+    @property
+    def exit_code(self) -> int:
+        return int(self)
+
+    @property
+    def leak_detected(self) -> bool:
+        return bool(getattr(self, "_leak_detected", False))
+
+    @property
+    def cross_stream(self) -> bool:
+        return bool(getattr(self, "_cross_stream", False))
+
+    @property
+    def suppressed_streams(self) -> tuple[str, ...]:
+        return cast(
+            tuple[str, ...],
+            getattr(self, "_suppressed_streams", ()),
+        )
+
+
+class BinaryOutput(Protocol):
+    def write(self, data: bytes, /) -> int:
+        """Write bytes to a caller-facing output stream."""
+        ...
+
+    def flush(self) -> None:
+        """Flush previously written bytes."""
+        ...
 
 
 class CommandExecutor(Protocol):
@@ -19,7 +69,7 @@ class CommandExecutor(Protocol):
         environment: Mapping[str, str],
         secrets: tuple[str, ...],
         stdin: int | None = None,
-    ) -> int:
+    ) -> ExecutionResult | int:
         """Run a child command without exposing secrets in argv."""
         ...
 
@@ -28,8 +78,8 @@ class StreamingExecutor:
     def __init__(
         self,
         *,
-        stdout: BinaryIO,
-        stderr: BinaryIO,
+        stdout: BinaryOutput,
+        stderr: BinaryOutput,
         select_timeout: float = 0.1,
     ) -> None:
         self.stdout = stdout
@@ -37,7 +87,7 @@ class StreamingExecutor:
         self.select_timeout = select_timeout
 
     @staticmethod
-    def _write(stream: BinaryIO, data: bytes) -> None:
+    def _write(stream: BinaryOutput, data: bytes) -> None:
         if not data:
             return
         try:
@@ -90,7 +140,7 @@ class StreamingExecutor:
         environment: Mapping[str, str],
         secrets: tuple[str, ...],
         stdin: int | None = None,
-    ) -> int:
+    ) -> ExecutionResult:
         process = subprocess.Popen(
             list(command),
             env=dict(environment),
@@ -103,58 +153,117 @@ class StreamingExecutor:
         assert process.stdout is not None
         assert process.stderr is not None
 
-        filters = {
-            process.stdout.fileno(): StreamingLeakFilter(secrets),
-            process.stderr.fileno(): StreamingLeakFilter(secrets),
+        streams = {
+            "stdout": (process.stdout, self.stdout),
+            "stderr": (process.stderr, self.stderr),
         }
-        output = {
-            process.stdout.fileno(): self.stdout,
-            process.stderr.fileno(): self.stderr,
+        descriptor_names = {
+            file_object.fileno(): name
+            for name, (file_object, _writer) in streams.items()
         }
+        leak_filter = SharedStreamLeakFilter(secrets)
         previous_handlers = self._install_signal_forwarders(process)
         selector = selectors.DefaultSelector()
+        forced_close = False
         try:
             selector.register(process.stdout, selectors.EVENT_READ)
             selector.register(process.stderr, selectors.EVENT_READ)
+            main_exit_deadline: float | None = None
             while selector.get_map():
-                for key, _events in selector.select(self.select_timeout):
-                    file_object = key.fileobj
+                if process.poll() is not None and main_exit_deadline is None:
+                    main_exit_deadline = (
+                        time.monotonic() + POST_EXIT_DRAIN_SECONDS
+                    )
+                timeout = self.select_timeout
+                if main_exit_deadline is not None:
+                    remaining = main_exit_deadline - time.monotonic()
+                    if remaining <= 0:
+                        forced_close = True
+                        break
+                    timeout = min(timeout, remaining)
+
+                for key, _events in selector.select(timeout):
                     descriptor = key.fd
+                    stream_name = descriptor_names[descriptor]
+                    _file_object, writer = streams[stream_name]
                     try:
                         data = os.read(descriptor, 65536)
                     except OSError:
                         data = b""
                     if data:
-                        safe = filters[descriptor].feed(data)
-                        self._write(output[descriptor], safe)
+                        safe = leak_filter.feed(stream_name, data)
+                        self._write(writer, safe)
                         continue
-                    tail = filters[descriptor].finish()
-                    self._write(output[descriptor], tail)
                     selector.unregister(descriptor)
+
             exit_code = self._exit_code(process.wait())
+            for stream_name, tail in leak_filter.finish_all().items():
+                _file_object, writer = streams[stream_name]
+                self._write(writer, tail)
         finally:
-            if process.poll() is None:
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.wait()
             selector.close()
             process.stdout.close()
             process.stderr.close()
+            self._cleanup_process_group(process)
             self._restore_signal_forwarders(previous_handlers)
 
-        if any(leak_filter.detected for leak_filter in filters.values()):
+        leak_detected = leak_filter.detected
+        if leak_detected:
             self._write(
                 self.stderr,
                 b"output suppressed: key material detected\n",
             )
-            return 126
-        return exit_code
+            exit_code = 126
+        elif forced_close:
+            self._write(
+                self.stderr,
+                b"child process group closed after main process exit\n",
+            )
+        return ExecutionResult(
+            exit_code,
+            leak_detected=leak_detected,
+            cross_stream=leak_filter.cross_stream,
+            suppressed_streams=(
+                leak_filter.suppressed_streams if leak_detected else ()
+            ),
+        )
+
+    @staticmethod
+    def _process_group_exists(process_group_id: int) -> bool:
+        try:
+            os.killpg(process_group_id, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def _cleanup_process_group(
+        self,
+        process: subprocess.Popen[bytes],
+    ) -> None:
+        process_group_id = process.pid
+        if self._process_group_exists(process_group_id):
+            try:
+                os.killpg(process_group_id, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            deadline = (
+                time.monotonic() + PROCESS_GROUP_TERM_GRACE_SECONDS
+            )
+            while (
+                self._process_group_exists(process_group_id)
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.01)
+            if self._process_group_exists(process_group_id):
+                try:
+                    os.killpg(process_group_id, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        if process.poll() is None:
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()

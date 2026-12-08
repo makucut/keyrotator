@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 from keyrotator.access.redaction import (
     StreamingLeakFilter,
@@ -40,13 +41,16 @@ class StreamingExecTests(unittest.TestCase):
     def test_cross_chunk_exact_base64_hex_and_urlencoded_detection(
         self,
     ) -> None:
-        secret = "sk-cross-chunk_/?+"
+        secret = "sk-cross-跨_/?+"
+        raw = secret.encode("utf-8")
         encoded = encoded_secret_forms(secret)
         wanted = (
-            secret.encode("utf-8"),
-            base64.b64encode(secret.encode("utf-8")),
-            secret.encode("utf-8").hex().encode("ascii"),
-            "sk-cross-chunk_%2F%3F%2B".encode("ascii"),
+            raw,
+            base64.b64encode(raw),
+            raw.hex().encode("ascii"),
+            quote(secret, safe="").encode("ascii"),
+            "".join(f"%{byte:02X}" for byte in raw).encode("ascii"),
+            "".join(f"%{byte:02x}" for byte in raw).encode("ascii"),
         )
         for pattern in wanted:
             with self.subTest(pattern_type=pattern[:8]):
@@ -128,6 +132,128 @@ class StreamingExecTests(unittest.TestCase):
         self.assertNotIn(secret.encode("utf-8"), stdout.getvalue())
         self.assertIn(b"safe-before", stdout.getvalue())
         self.assertIn(b"output suppressed", stderr.getvalue())
+        self.assertTrue(exit_code.leak_detected)
+        self.assertEqual(
+            exit_code.suppressed_streams,
+            ("stdout", "stderr"),
+        )
+
+    def test_secret_split_across_stdout_and_stderr_is_suppressed(self) -> None:
+        secret = "synthetic-cross-stream-secret"
+        midpoint = len(secret) // 2
+        halves = (secret[:midpoint], secret[midpoint:])
+        for first_stream, second_stream in (
+            ("stdout", "stderr"),
+            ("stderr", "stdout"),
+        ):
+            with self.subTest(
+                first_stream=first_stream,
+                second_stream=second_stream,
+            ):
+                stdout = io.BytesIO()
+                stderr = io.BytesIO()
+                executor = StreamingExecutor(
+                    stdout=stdout,
+                    stderr=stderr,
+                )
+                child = (
+                    "import sys,time;"
+                    f"sys.{first_stream}.write({halves[0]!r});"
+                    f"sys.{first_stream}.flush();"
+                    "time.sleep(0.05);"
+                    f"sys.{second_stream}.write({halves[1]!r});"
+                    f"sys.{second_stream}.flush()"
+                )
+
+                result = executor.run(
+                    (sys.executable, "-c", child),
+                    environment={"PATH": os.environ.get("PATH", "")},
+                    secrets=(secret,),
+                )
+
+                self.assertEqual(result, 126)
+                self.assertTrue(result.leak_detected)
+                self.assertTrue(result.cross_stream)
+                self.assertEqual(
+                    result.suppressed_streams,
+                    ("stdout", "stderr"),
+                )
+                output = stdout.getvalue() + stderr.getvalue()
+                self.assertNotIn(halves[0].encode("utf-8"), output)
+                self.assertNotIn(halves[1].encode("utf-8"), output)
+                self.assertNotIn(secret.encode("utf-8"), output)
+
+    def test_background_descendant_cannot_hold_pipes_open(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        heartbeat = root / "heartbeat"
+        group_file = root / "group"
+        child = textwrap.dedent(
+            f"""
+            import os
+            import pathlib
+            import subprocess
+            import sys
+            import time
+
+            pathlib.Path({str(group_file)!r}).write_text(
+                str(os.getpgid(0)),
+                encoding="ascii",
+            )
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    "import pathlib,time\\n"
+                    "path=pathlib.Path({str(heartbeat)!r})\\n"
+                    "while True:\\n"
+                    "    with path.open('ab') as handle:\\n"
+                    "        handle.write(b'x')\\n"
+                    "        handle.flush()\\n"
+                    "    time.sleep(0.05)\\n",
+                ]
+            )
+            while not pathlib.Path({str(heartbeat)!r}).exists():
+                time.sleep(0.01)
+            print("main-done", flush=True)
+            """
+        )
+        stdout = io.BytesIO()
+        stderr = io.BytesIO()
+        executor = StreamingExecutor(stdout=stdout, stderr=stderr)
+        outcome = []
+
+        def run() -> None:
+            started = time.monotonic()
+            result = executor.run(
+                (sys.executable, "-c", child),
+                environment={"PATH": os.environ.get("PATH", "")},
+                secrets=(),
+            )
+            outcome.append((result, time.monotonic() - started))
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join(2)
+        if thread.is_alive():
+            if group_file.exists():
+                os.killpg(
+                    int(group_file.read_text(encoding="ascii")),
+                    signal.SIGTERM,
+                )
+            thread.join(5)
+            self.fail("executor hung while a background descendant held pipes")
+
+        result, elapsed = outcome[0]
+        self.assertEqual(result, 0)
+        self.assertLess(elapsed, 2)
+        self.assertIn(b"main-done", stdout.getvalue())
+        self.assertIn(b"process group closed", stderr.getvalue())
+        time.sleep(0.05)
+        first_size = heartbeat.stat().st_size
+        time.sleep(0.2)
+        self.assertEqual(heartbeat.stat().st_size, first_size)
 
     def test_sigint_sigterm_and_sighup_forward_to_child_group(self) -> None:
         for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -199,6 +325,7 @@ class StreamingExecTests(unittest.TestCase):
                 if process.poll() is None:
                     process.terminate()
                     process.wait(timeout=5)
+                assert process.stderr is not None
                 stderr_output = process.stderr.read()
                 self.fail(stderr_output.decode("utf-8", "replace"))
             os.kill(process.pid, signum)
