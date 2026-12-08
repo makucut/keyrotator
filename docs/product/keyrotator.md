@@ -50,9 +50,12 @@ administrator session.
 
 ### Product principles
 
-1. **Agent-facing, identity-bound access.** Every registered Agent has a fixed
-   credential and a long-lived authorization policy. Agent access is automatic
-   within that policy, without a human grant for each key or domain.
+1. **Agent-facing, identity-bound access.** Every registered Agent has one fixed
+   credential and an explicit long-lived authorization scope. An authorized
+   principal assigns it during credential enrollment, and keyrotator stores it
+   as server-side/local policy. Normal access requests carry only the fixed
+   credential and key selector. Agents cannot submit, self-declare, override,
+   or widen scope.
 
 2. **Human authentication for privileged vault operations.** A local human
    authenticates before sensitive operations such as changing policy, creating
@@ -205,10 +208,18 @@ There are two supported issuers for a handoff code:
    policy permits access to the exact key.
 
 Every registered Agent has one fixed credential and an explicit long-lived
-policy. The policy may cover a personal key set, one model or Provider family,
-one project, or all keys. These policy scopes decide which keys an Agent can
-select, retrieve, execute, or hand off. They are not encoded into a handoff
-code.
+policy. An authorized principal assigns the scope during credential enrollment.
+keyrotator stores it as server-side/local policy and returns it only through
+authorized admin APIs for management. The scope may cover a personal key set,
+one model or Provider family, one project, or all keys. These policy scopes
+decide which keys an Agent can select, retrieve, execute, or hand off. They are
+not encoded into a handoff code.
+
+Normal access requests carry only the fixed Agent credential and key selector.
+An Agent cannot submit, self-declare, override, or widen its scope. Any scope
+change requires an authorized principal and metadata-only audit evidence.
+Requests that include an Agent scope field must be rejected rather than
+normalized or silently ignored.
 
 A known key name is only a selector. An Agent can use it for direct access only
 when the Agent credential is valid and policy permits that concrete key. An
@@ -310,11 +321,12 @@ Errors must not echo the code or any secret content.
 
 ### Registered Agent flow
 
-The Agent CLI is a first-class consumer. Registration is the point where a
-human authenticates, establishes the Agent's fixed credential, and assigns its
-long-lived policy. Normal requests after registration follow this path:
+The Agent CLI is a first-class consumer. An authorized principal authenticates,
+enrolls the Agent's fixed credential, and assigns its long-lived policy scope.
+The Agent cannot choose, submit, override, or widen that scope. Normal requests
+after enrollment follow this path:
 
-1. Present the Agent's fixed credential.
+1. Present the Agent's fixed credential without submitting or widening scope.
 2. Run `inventory --json` to inspect key identity, Provider, enabled state,
    policy compatibility, and rotation status without reading values.
 3. Select the exact key required for the task by its known key name or another
@@ -325,10 +337,10 @@ long-lived policy. Normal requests after registration follow this path:
 6. Prefer `exec` so the command receives the value without exposing it to the
    Agent context.
 
-The Agent credential and policy are reusable across requests. A human does not
-need to issue a new grant for every key or domain. Policy changes, credential
-rotation, and sensitive vault changes are explicit human-authenticated
-administrative actions.
+The Agent credential and policy are reusable across requests. No human grant is
+needed for every key or domain. Policy changes, credential rotation, and
+sensitive vault changes are explicit authorized-principal administrative
+actions.
 
 Agent credentials and handoff codes are sensitive. They must be delivered
 through secure local channels and must not be placed in repositories, prompts,
@@ -423,7 +435,9 @@ rendered back to the page.
    plaintext.
 3. Human authentication is required for sensitive vault administration and for
    code issuance performed directly by a human.
-4. Every registered Agent has a fixed credential and a long-lived policy.
+4. Every registered Agent has one fixed credential and a long-lived policy scope
+   assigned by an authorized principal at credential enrollment and stored by
+   keyrotator as local policy.
 5. A key selector is used only after authentication to identify a requested
    key. It does not grant content access.
 6. Direct access requires a valid Agent credential and policy permission for
@@ -496,11 +510,11 @@ security invariants above.
 | --- | --- |
 | `auth login` | Authenticate the local human for privileged vault operations |
 | `auth status` | Show human authentication and session state |
-| `agents register` | Register an Agent with a fixed credential and long-lived policy after human authentication |
+| `agents register` | Authenticate the authorized principal, enroll a fixed Agent credential, and assign its local policy scope |
 | `agents list` | List Agent names, credential status, and policy metadata |
-| `agents policy show` | Show the personal, Provider/model, project, or all-key policy for one Agent |
-| `agents policy set` | Change policy after human authentication |
-| `agents rotate` | Replace an Agent credential while preserving or explicitly changing policy |
+| `agents policy show` | Return an Agent's stored personal, Provider/model, project, or all-key policy through the authorized admin API |
+| `agents policy set` | Change stored policy after authorized-principal authentication and record audit evidence |
+| `agents rotate` | Replace an Agent credential while preserving or explicitly changing policy after authorized-principal authentication |
 
 Agent credentials and handoff codes must be accepted through non-logging input
 channels, such as a protected credential store, environment variable, or
