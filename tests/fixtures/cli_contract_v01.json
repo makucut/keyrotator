@@ -1,0 +1,44 @@
+{
+  "contract_version": "v0.1",
+  "program": "makucut-keys",
+  "version": "0.1.0",
+  "help_width": 80,
+  "help_outputs": {
+    "top_level": "usage: makucut-keys [-h] [--version]\n                    {doctor,inventory,which,grant,revoke,exec,audit,install-skill,env-check,keychain-check,backup,deepseek-switch,standby-swap,hints,register-extra,history,dashboard,sync} ...\n\npositional arguments:\n  {doctor,inventory,which,grant,revoke,exec,audit,install-skill,env-check,keychain-check,backup,deepseek-switch,standby-swap,hints,register-extra,history,dashboard,sync}\n    doctor              check local prerequisites\n    inventory           list managed keys and metadata without values\n    which               show one provider/profile mapping without values\n    grant               create a temporary no-secret authorization for an\n                        agent\n    revoke              revoke a temporary grant\n    exec                run a child command with one key injected as an\n                        environment variable\n    audit               inspect no-secret access audit\n    install-skill       install the OpenCode keyrotator-secrets skill\n    env-check           show whether managed variables are set\n    keychain-check      show whether managed Keychain services exist\n    backup              back up Makucut secrets to Keychain\n    deepseek-switch     switch the website DeepSeek key\n    standby-swap        switch a pre-created standby API key\n    hints               show non-secret rotation hints and commands\n    register-extra      register another key as a reserved metadata-only\n                        channel\n    history             show recent local operation audit\n    dashboard           serve the local rotation dashboard\n    sync                sync Keychain entries with another Mac over SSH\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n",
+    "exec": "usage: makucut-keys exec [-h] [--grant-id GRANT_ID] [--force-grant]\n                         --profile PROFILE --provider PROVIDER\n                         ...\n\npositional arguments:\n  command\n\noptions:\n  -h, --help           show this help message and exit\n  --grant-id GRANT_ID\n  --force-grant        allow TTY exec without grant\n  --profile PROFILE\n  --provider PROVIDER\n",
+    "audit_tail": "usage: makucut-keys audit tail [-h] [--limit LIMIT] [--all] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --limit LIMIT\n  --all          include non-secret-exec events\n  --json\n"
+  },
+  "exit_codes": {
+    "success": 0,
+    "runtime_error": 1,
+    "invalid_arguments": 2
+  },
+  "errors": {
+    "unknown_command": "usage: makucut-keys [-h] [--version]\n                    {doctor,inventory,which,grant,revoke,exec,audit,install-skill,env-check,keychain-check,backup,deepseek-switch,standby-swap,hints,register-extra,history,dashboard,sync} ...\nmakucut-keys: error: argument command: invalid choice: 'does-not-exist' (choose from 'doctor', 'inventory', 'which', 'grant', 'revoke', 'exec', 'audit', 'install-skill', 'env-check', 'keychain-check', 'backup', 'deepseek-switch', 'standby-swap', 'hints', 'register-extra', 'history', 'dashboard', 'sync')\n",
+    "missing_exec_requirements": "usage: makucut-keys exec [-h] [--grant-id GRANT_ID] [--force-grant]\n                         --profile PROFILE --provider PROVIDER\n                         ...\nmakucut-keys exec: error: the following arguments are required: --profile, --provider\n",
+    "missing_child_command": "a child command is required\n"
+  },
+  "known_failing_regressions": [
+    {
+      "id": "stale-installed-symlink",
+      "status": "known_failing",
+      "observed": "The installed makucut-keys link may point at a missing legacy checkout.",
+      "expected_fix": "bootstrap --link-only repairs stale symlinks and refuses collisions with regular files.",
+      "deferred_to": "KR-010"
+    },
+    {
+      "id": "wheel-missing-runtime-resources",
+      "status": "known_failing",
+      "observed": "The wheel contains Python modules but not the dashboard, skill, policies, examples, or runtime scripts.",
+      "expected_fix": "Runtime resources are packaged and loaded through importlib.resources.",
+      "deferred_to": "KR-010"
+    },
+    {
+      "id": "dashboard-get-host-validation",
+      "status": "known_failing",
+      "observed": "Dashboard GET routes do not apply the Host allowlist used by POST routes.",
+      "expected_fix": "Every GET and POST route validates the client loopback address and Host header.",
+      "deferred_to": "KR-200"
+    }
+  ]
+}

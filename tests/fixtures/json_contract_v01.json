@@ -1,0 +1,123 @@
+{
+  "contract_version": "v0.1",
+  "inventory_registry": {
+    "rotation_days": 30,
+    "keys": [
+      {
+        "id": "openrouter-business",
+        "provider": "OpenRouter",
+        "label": "Business Key",
+        "profiles": [
+          "intl"
+        ],
+        "env_var": "OPENROUTER_API_KEY",
+        "last_rotated": null,
+        "next_due": null
+      }
+    ],
+    "extra_keys": []
+  },
+  "inventory": {
+    "count": 1,
+    "keys": [
+      {
+        "age_days": null,
+        "availability": {
+          "intl": "keychain"
+        },
+        "days_left": null,
+        "enabled": true,
+        "env_var": "OPENROUTER_API_KEY",
+        "key_id": "openrouter-business",
+        "label": "Business Key",
+        "last_rotated": null,
+        "next_due": null,
+        "profiles": [
+          "intl"
+        ],
+        "provider": "OpenRouter",
+        "rotation_status": "unknown"
+      }
+    ],
+    "secret_values": "never_returned"
+  },
+  "secure_exec": {
+    "command": [
+      "contract-child",
+      "--mode",
+      "check"
+    ],
+    "secret_value": "contract-secret-not-real",
+    "source_environment": {
+      "PATH": "/fixture/bin",
+      "HOME": "/fixture/home",
+      "LANG": "en_US.UTF-8",
+      "LC_ALL": "C",
+      "TMPDIR": "/fixture/tmp",
+      "SHELL": "/bin/sh",
+      "TERM": "xterm-256color",
+      "UNRELATED_API_KEY": "must-not-be-inherited"
+    },
+    "expected_environment": {
+      "PATH": "/fixture/bin",
+      "HOME": "/fixture/home",
+      "LANG": "en_US.UTF-8",
+      "LC_ALL": "C",
+      "TMPDIR": "/fixture/tmp",
+      "SHELL": "/bin/sh",
+      "TERM": "xterm-256color",
+      "OPENROUTER_API_KEY": "contract-secret-not-real"
+    },
+    "stdout": "contract-ok\n",
+    "child_exit_code": 37,
+    "audit": {
+      "action": "secret-exec",
+      "status": "success",
+      "metadata": {
+        "agent": "human",
+        "command": [
+          "contract-child",
+          "--mode",
+          "check"
+        ],
+        "env_var": "OPENROUTER_API_KEY",
+        "exit_code": 0,
+        "grant_id": null,
+        "key_id": "openrouter-business",
+        "provider": "OpenRouter",
+        "profile": "intl",
+        "session_id": "fixed-session-id",
+        "source": "keychain"
+      }
+    },
+    "leaked_output": {
+      "exit_code": 126,
+      "stderr": "output suppressed: child output contained the key value\n"
+    }
+  },
+  "audit_tail": [
+    {
+      "action": "secret-exec",
+      "finished_at": "2026-12-08T00:00:01+00:00",
+      "id": 7,
+      "metadata": {
+        "agent": "human",
+        "command": [
+          "contract-child",
+          "--mode",
+          "check"
+        ],
+        "env_var": "OPENROUTER_API_KEY",
+        "exit_code": 0,
+        "grant_id": null,
+        "key_id": "openrouter-business",
+        "provider": "OpenRouter",
+        "profile": "intl",
+        "session_id": "fixed-audit-session",
+        "source": "keychain"
+      },
+      "started_at": "2026-12-08T00:00:00+00:00",
+      "status": "success"
+    }
+  ]
+}
