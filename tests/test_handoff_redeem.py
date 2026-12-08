@@ -33,12 +33,16 @@ class HandoffRedeemTests(unittest.TestCase):
         initialize_database(self.database)
         self.clock = MutableClock()
         self.token = "handoff-redeem-" + ("r" * 40)
-        SessionManager(
+        self.session_manager = SessionManager(
             self.database,
             clock=self.clock,
             token_factory=lambda: self.token,
-        ).create()
-        self.authorizer = Authorizer(self.database)
+        )
+        self.session_manager.create()
+        self.authorizer = Authorizer(
+            self.database,
+            session_manager=self.session_manager,
+        )
         self.identity = self.authorizer.authenticate_human(self.token)
         self._insert_key(
             key_id="alpha-id",
