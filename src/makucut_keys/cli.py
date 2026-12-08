@@ -32,7 +32,7 @@ from .access import (
     create_grant,
     get_grant,
     inventory,
-    resolve_access,
+    resolve_which,
     revoke_grant,
     run_with_secret,
 )
@@ -41,12 +41,10 @@ from .config import (
     CLI_TOOLS,
     ENV_PROFILES,
     KEYCHAIN_SERVICES,
-    MANAGED_ENV_KEYS,
     REGISTRY_PATH,
     SCRIPTS,
     makucut_root,
 )
-from .envfile import read_key_status
 from .keychain import KeychainClient
 from .registry import enrich_extra_keys, enrich_registry, load_registry, register_extra_key
 from .state import StateStore
@@ -56,11 +54,17 @@ def _emit_json(value: Any) -> None:
     print(json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True))
 
 
-def _env_status() -> dict[str, dict[str, bool]]:
+def _env_status() -> dict[str, object]:
     root = makucut_root()
     return {
-        profile: read_key_status(root / filename, MANAGED_ENV_KEYS)
-        for profile, filename in ENV_PROFILES.items()
+        "deprecated": True,
+        "files": {
+            profile: {
+                "path": str(root / filename),
+                "exists": (root / filename).is_file(),
+            }
+            for profile, filename in ENV_PROFILES.items()
+        },
     }
 
 
@@ -314,11 +318,10 @@ def cmd_env_check(args: argparse.Namespace) -> int:
     if args.json:
         _emit_json(status)
         return 0
-    for profile, values in status.items():
-        print(f"[{profile}]")
-        for key, present in values.items():
-            if present:
-                print(f"  SET   {key}")
+    print("DEPRECATED: env-check reports file presence only")
+    for profile, item in status["files"].items():
+        state = "present" if item["exists"] else "missing"
+        print(f"[{profile}] {item['path']} {state}")
     return 0
 
 
@@ -387,7 +390,7 @@ def cmd_inventory(args: argparse.Namespace) -> int:
 
 def cmd_which(args: argparse.Namespace) -> int:
     try:
-        item, env_var = resolve_access(
+        payload = resolve_which(
             provider=args.provider,
             profile=args.profile,
             registry_path=REGISTRY_PATH,
@@ -395,18 +398,13 @@ def cmd_which(args: argparse.Namespace) -> int:
     except (KeyError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
-    entries = inventory(REGISTRY_PATH)["keys"]
-    payload = next(
-        entry for entry in entries if entry["key_id"] == item.get("id")
-    )
-    payload["selected_profile"] = args.profile
-    payload["selected_env_var"] = env_var
     if args.json:
         _emit_json(payload)
     else:
         availability = payload["availability"][args.profile]
         print(
-            f"{payload['key_id']} profile={args.profile} env={env_var} "
+            f"{payload['key_id']} profile={args.profile} "
+            f"env={payload['selected_env_var']} "
             f"status={payload['rotation_status']} availability={availability}"
         )
     return 0
@@ -857,7 +855,7 @@ def build_parser(prog: str = "makucut-keys") -> argparse.ArgumentParser:
 
     env_check = subparsers.add_parser(
         "env-check",
-        help="show whether managed variables are set",
+        help="DEPRECATED: show whether .env.<profile> files exist",
     )
     env_check.add_argument("--json", action="store_true")
     env_check.set_defaults(func=cmd_env_check)

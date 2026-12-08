@@ -26,12 +26,34 @@ class KeychainTests(unittest.TestCase):
             ],
         )
 
-    def test_missing_security_binary_is_false(self) -> None:
+    def test_missing_security_binary_is_a_probe_failure(self) -> None:
         def fake_runner(command: list[str], **_: object) -> SimpleNamespace:
             raise FileNotFoundError
 
         client = KeychainClient(runner=fake_runner)
+        with self.assertRaises(FileNotFoundError):
+            client.exists("io.keyrotator.test")
+
+    def test_missing_item_is_not_stored(self) -> None:
+        def fake_runner(command: list[str], **_: object) -> SimpleNamespace:
+            return SimpleNamespace(
+                returncode=44,
+                stderr="The specified item could not be found in the keychain.",
+            )
+
+        client = KeychainClient(runner=fake_runner)
         self.assertFalse(client.exists("io.keyrotator.test"))
+
+    def test_unexpected_probe_error_is_not_misreported(self) -> None:
+        def fake_runner(command: list[str], **_: object) -> SimpleNamespace:
+            return SimpleNamespace(
+                returncode=1,
+                stderr="User interaction is not allowed.",
+            )
+
+        client = KeychainClient(runner=fake_runner)
+        with self.assertRaises(RuntimeError):
+            client.exists("io.keyrotator.test")
 
 
 if __name__ == "__main__":

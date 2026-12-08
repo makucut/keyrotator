@@ -62,7 +62,7 @@ class AccessInventoryTests(unittest.TestCase):
         item = payload["keys"][0]
         self.assertEqual(item["key_id"], "openrouter-business")
         self.assertEqual(item["env_var"], "OPENROUTER_API_KEY")
-        self.assertEqual(item["availability"]["intl"], "keychain")
+        self.assertEqual(item["availability"]["intl"], "stored")
         self.assertNotIn("real-secret", json.dumps(payload))
 
     def test_provider_resolution_matches_openrouter(self) -> None:

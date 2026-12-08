@@ -58,6 +58,8 @@ class CliAndJsonContractTests(unittest.TestCase):
         cls.json_contract = json.loads(
             (FIXTURES / "json_contract_v01.json").read_text(encoding="utf-8")
         )
+        if cls.json_contract["contract_version"] != 2:
+            raise AssertionError("expected JSON contract version 2")
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -144,18 +146,19 @@ class CliAndJsonContractTests(unittest.TestCase):
         )
 
     def test_inventory_json_matches_metadata_contract(self) -> None:
-        with patch(
-            "makucut_keys.access.read_key_status",
-            return_value={"OPENROUTER_API_KEY": False},
-        ):
-            payload = inventory(
-                self.registry_path,
-                keychain=FakeKeychain(
-                    self.json_contract["secure_exec"]["secret_value"]
-                ),
-            )
+        payload = inventory(
+            self.registry_path,
+            keychain=FakeKeychain(
+                self.json_contract["secure_exec"]["secret_value"]
+            ),
+        )
 
         self.assertEqual(payload, self.json_contract["inventory"])
+        self.assertEqual(self.json_contract["contract_version"], 2)
+        self.assertEqual(
+            payload["keys"][0]["availability"]["intl"],
+            "stored",
+        )
         self.assertNotIn(
             self.json_contract["secure_exec"]["secret_value"],
             json.dumps(payload),

@@ -11,26 +11,29 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from keyrotator.access.inventory import (
+    inventory,
+    keychain_service,
+    matches_provider,
+    normalize,
+    provider_aliases,
+    resolve_access,
+    resolve_which,
+)
 from keyrotator.paths import (
     LEGACY_GRANTS_FILE_ENV,
     ensure_private_directory,
     state_dir,
 )
 
-from .config import REGISTRY_PATH, makucut_root
-from .envfile import read_key_status
+from .config import REGISTRY_PATH
 from .keychain import KeychainClient
-from .registry import enrich_extra_keys, enrich_registry, load_registry
 from .state import StateStore
 
 
 GRANT_FILE_NAME = "grants.json"
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 TTL_PATTERN = re.compile(r"^(?P<value>[1-9][0-9]*)(?P<unit>[mhd])$")
-
-
-def normalize(value: str) -> str:
-    return re.sub(r"[^a-z0-9-]+", "-", value.strip().lower()).strip("-")
 
 
 def state_directory() -> Path:
@@ -44,123 +47,6 @@ def grants_path() -> Path:
             str(state_directory() / GRANT_FILE_NAME),
         )
     ).expanduser()
-
-
-def keychain_service(profile: str, env_var: str) -> str:
-    return f"io.keyrotator.makucut.{profile}.{env_var}"
-
-
-def _managed_entries(registry_path: Path = REGISTRY_PATH) -> list[dict[str, Any]]:
-    registry = load_registry(registry_path)
-    enriched = enrich_registry(registry)
-    optional = []
-    for raw in enrich_extra_keys(registry):
-        item = dict(raw)
-        item.update({
-            "rotation_status": "disabled" if not item["enabled"] else "optional",
-            "enabled": bool(item.get("enabled", False)),
-            "last_rotated": None,
-            "next_due": None,
-            "age_days": None,
-            "days_left": None,
-        })
-        optional.append(item)
-    return [*enriched["keys"], *optional]
-
-
-def provider_aliases(item: dict[str, Any]) -> set[str]:
-    return {
-        normalized
-        for normalized in (
-            normalize(str(item.get("id", ""))),
-            normalize(str(item.get("provider", ""))),
-            normalize(str(item.get("label", ""))),
-        )
-        if normalized
-    }
-
-
-def matches_provider(item: dict[str, Any], requested: str) -> bool:
-    wanted = normalize(requested)
-    if not wanted:
-        return False
-    return any(
-        alias == wanted or alias.startswith(wanted) or wanted.startswith(alias)
-        for alias in provider_aliases(item)
-    )
-
-
-def _availability(
-    item: dict[str, Any],
-    *,
-    keychain: KeychainClient | None = None,
-) -> dict[str, str]:
-    client = keychain or KeychainClient()
-    result: dict[str, str] = {}
-    for profile in item.get("profiles", []):
-        env_var = str(item.get("env_var", ""))
-        service = keychain_service(profile, env_var)
-        in_keychain = client.exists(service)
-        status = read_key_status(
-            makucut_root() / f".env.{profile}",
-            [env_var],
-        )[env_var]
-        result[profile] = "keychain" if in_keychain else ("env" if status else "missing")
-    return result
-
-
-def inventory(
-    registry_path: Path = REGISTRY_PATH,
-    *,
-    keychain: KeychainClient | None = None,
-) -> dict[str, Any]:
-    entries = []
-    for item in _managed_entries(registry_path):
-        entries.append({
-            "key_id": str(item.get("id")),
-            "provider": str(item.get("provider")),
-            "label": str(item.get("label")),
-            "profiles": list(item.get("profiles", [])),
-            "env_var": str(item.get("env_var", "")),
-            "enabled": bool(item.get("enabled", True)),
-            "rotation_status": str(item.get("rotation_status", "unknown")),
-            "last_rotated": item.get("last_rotated"),
-            "next_due": item.get("next_due"),
-            "age_days": item.get("age_days"),
-            "days_left": item.get("days_left"),
-            "availability": _availability(item, keychain=keychain),
-        })
-    return {
-        "keys": entries,
-        "count": len(entries),
-        "secret_values": "never_returned",
-    }
-
-
-def resolve_access(
-    *,
-    provider: str,
-    profile: str,
-    registry_path: Path = REGISTRY_PATH,
-) -> tuple[dict[str, Any], str]:
-    if profile not in {"cn", "local", "intl"}:
-        raise ValueError("profile must be cn, local, or intl")
-    candidates = [
-        item
-        for item in _managed_entries(registry_path)
-        if profile in item.get("profiles", [])
-        and matches_provider(item, provider)
-    ]
-    if not candidates:
-        raise KeyError("no registered provider matches this profile")
-    if len(candidates) > 1:
-        names = ", ".join(str(item.get("id")) for item in candidates)
-        raise ValueError(f"provider is ambiguous: {names}")
-    item = candidates[0]
-    env_var = str(item.get("env_var", ""))
-    if not env_var:
-        raise ValueError("registered key has no environment variable")
-    return item, env_var
 
 
 def read_secret(

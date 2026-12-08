@@ -14,17 +14,19 @@ class KeychainClient:
         self._runner = runner
 
     def exists(self, service: str) -> bool:
-        try:
-            result = self._runner(
-                [self.binary, "find-generic-password", "-s", service],
-                check=False,
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except FileNotFoundError:
+        result = self._runner(
+            [self.binary, "find-generic-password", "-s", service],
+            check=False,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        if result.returncode == 0:
+            return True
+        stderr = (result.stderr or "").lower()
+        if result.returncode == 44 or "could not be found" in stderr:
             return False
-        return result.returncode == 0
+        raise RuntimeError("Keychain existence probe failed")
 
     def get_password(self, service: str) -> str:
         result = self._runner(

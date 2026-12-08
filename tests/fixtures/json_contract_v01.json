@@ -1,5 +1,5 @@
 {
-  "contract_version": "v0.1",
+  "contract_version": 2,
   "inventory_registry": {
     "rotation_days": 30,
     "keys": [
@@ -23,7 +23,7 @@
       {
         "age_days": null,
         "availability": {
-          "intl": "keychain"
+          "intl": "stored"
         },
         "days_left": null,
         "enabled": true,
