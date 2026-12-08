@@ -47,3 +47,19 @@ class UnsupportedSchemaError(MigrationError):
 
 class RollbackBlockedError(MigrationError):
     code = "MIGRATION_ROLLBACK_BLOCKED"
+
+
+class AuthorizationRequiredError(KeyrotatorError):
+    code = "AUTH_REQUIRED"
+
+
+class KeyNotAvailableError(KeyrotatorError):
+    code = "KEY_NOT_AVAILABLE"
+
+
+class KeyAmbiguousError(KeyrotatorError):
+    code = "KEY_AMBIGUOUS"
+
+
+class KeyUnavailableError(KeyrotatorError):
+    code = "KEY_UNAVAILABLE"

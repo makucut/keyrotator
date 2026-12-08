@@ -166,7 +166,7 @@ class MetadataOnlyInventoryTests(unittest.TestCase):
         )
         self.assertNotIn(SECRET_SENTINEL, stdout.getvalue())
 
-    def test_source_entry_inventory_from_outside_repo(self) -> None:
+    def test_legacy_source_entry_inventory_from_outside_repo(self) -> None:
         fake_bin = self.root / "bin"
         fake_bin.mkdir()
         security_log = self.root / "security.log"
@@ -189,7 +189,7 @@ class MetadataOnlyInventoryTests(unittest.TestCase):
             [
                 sys.executable,
                 "-m",
-                "keyrotator",
+                "makucut_keys",
                 "inventory",
                 "--json",
             ],

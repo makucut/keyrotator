@@ -373,7 +373,14 @@ def cmd_standby_swap(args: argparse.Namespace) -> int:
 
 
 def _inventory_payload() -> dict[str, object]:
-    return inventory(REGISTRY_PATH)
+    try:
+        return inventory(REGISTRY_PATH)
+    except FileNotFoundError:
+        return {
+            "keys": [],
+            "count": 0,
+            "secret_values": "never_returned",
+        }
 
 
 def cmd_inventory(args: argparse.Namespace) -> int:
