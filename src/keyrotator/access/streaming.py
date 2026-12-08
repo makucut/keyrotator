@@ -185,21 +185,24 @@ class StreamingExecutor:
                 for key, _events in selector.select(timeout):
                     descriptor = key.fd
                     stream_name = descriptor_names[descriptor]
-                    _file_object, writer = streams[stream_name]
                     try:
                         data = os.read(descriptor, 65536)
                     except OSError:
                         data = b""
                     if data:
-                        safe = leak_filter.feed(stream_name, data)
-                        self._write(writer, safe)
+                        for segment in leak_filter.feed(
+                            stream_name,
+                            data,
+                        ):
+                            segment_writer = streams[segment.stream][1]
+                            self._write(segment_writer, segment.data)
                         continue
                     selector.unregister(descriptor)
 
             exit_code = self._exit_code(process.wait())
-            for stream_name, tail in leak_filter.finish_all().items():
-                _file_object, writer = streams[stream_name]
-                self._write(writer, tail)
+            for segment in leak_filter.finish_all():
+                segment_writer = streams[segment.stream][1]
+                self._write(segment_writer, segment.data)
         finally:
             selector.close()
             process.stdout.close()

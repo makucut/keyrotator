@@ -12,9 +12,9 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import quote
 
 from keyrotator.access.redaction import (
+    SharedStreamLeakFilter,
     StreamingLeakFilter,
     encoded_secret_forms,
 )
@@ -38,7 +38,7 @@ class IncrementalWriter:
 
 
 class StreamingExecTests(unittest.TestCase):
-    def test_cross_chunk_exact_base64_hex_and_urlencoded_detection(
+    def test_cross_chunk_exact_base64_and_hex_detection(
         self,
     ) -> None:
         secret = "sk-cross-跨_/?+"
@@ -48,9 +48,6 @@ class StreamingExecTests(unittest.TestCase):
             raw,
             base64.b64encode(raw),
             raw.hex().encode("ascii"),
-            quote(secret, safe="").encode("ascii"),
-            "".join(f"%{byte:02X}" for byte in raw).encode("ascii"),
-            "".join(f"%{byte:02x}" for byte in raw).encode("ascii"),
         )
         for pattern in wanted:
             with self.subTest(pattern_type=pattern[:8]):
@@ -66,6 +63,33 @@ class StreamingExecTests(unittest.TestCase):
                 self.assertNotIn(pattern, emitted)
                 self.assertNotIn(secret, emitted.decode("utf-8", "ignore"))
 
+    def test_canonical_percent_matcher_accepts_mixed_partial_encoding(
+        self,
+    ) -> None:
+        cases = (
+            (
+                "Synthetic",
+                "".join(
+                    f"%{byte:02X}" if index % 2 else f"%{byte:02x}"
+                    for index, byte in enumerate(b"Synthetic")
+                ).encode("ascii"),
+            ),
+            ("sk-API-value", b"sk-%41PI-value"),
+            ("跨", b"%e8%B7%a8"),
+            ("space value", b"space+value"),
+            ("space value", b"space%20value"),
+        )
+        for secret, encoded in cases:
+            with self.subTest(secret=secret, encoded=encoded):
+                leak_filter = StreamingLeakFilter((secret,))
+                split = max(1, len(encoded) // 2)
+                emitted = leak_filter.feed(encoded[:split])
+                emitted += leak_filter.feed(encoded[split:-1])
+                emitted += leak_filter.feed(encoded[-1:])
+                emitted += leak_filter.finish()
+                self.assertTrue(leak_filter.detected)
+                self.assertNotIn(encoded, emitted)
+
     def test_incremental_safe_output_is_visible_before_child_exit(self) -> None:
         writer = IncrementalWriter()
         executor = StreamingExecutor(
@@ -73,6 +97,7 @@ class StreamingExecTests(unittest.TestCase):
             stderr=io.BytesIO(),
         )
         outcome: list[int] = []
+        safe_prefix = b"first" * 64 + b"\n"
 
         def run() -> None:
             outcome.append(
@@ -82,7 +107,7 @@ class StreamingExecTests(unittest.TestCase):
                         "-c",
                         (
                             "import sys,time;"
-                            "sys.stdout.buffer.write(b'first\\n');"
+                            f"sys.stdout.buffer.write({safe_prefix!r});"
                             "sys.stdout.buffer.flush();"
                             "time.sleep(1.2);"
                             "sys.stdout.buffer.write(b'second\\n');"
@@ -101,7 +126,7 @@ class StreamingExecTests(unittest.TestCase):
         thread.join(3)
         self.assertFalse(thread.is_alive())
         self.assertEqual(outcome, [0])
-        self.assertIn(b"first\n", writer.data)
+        self.assertIn(safe_prefix, writer.data)
         self.assertIn(b"second\n", writer.data)
 
     def test_leak_suppression_returns_126_and_never_emits_secret(self) -> None:
@@ -161,7 +186,7 @@ class StreamingExecTests(unittest.TestCase):
                     f"sys.{first_stream}.write({halves[0]!r});"
                     f"sys.{first_stream}.flush();"
                     "time.sleep(0.05);"
-                    f"sys.{second_stream}.write({halves[1]!r});"
+                    f"sys.{second_stream}.write({halves[1] + chr(10) + 'TAIL'!r});"
                     f"sys.{second_stream}.flush()"
                 )
 
@@ -182,6 +207,32 @@ class StreamingExecTests(unittest.TestCase):
                 self.assertNotIn(halves[0].encode("utf-8"), output)
                 self.assertNotIn(halves[1].encode("utf-8"), output)
                 self.assertNotIn(secret.encode("utf-8"), output)
+
+    def test_global_queue_releases_safe_prefix_to_original_streams(self) -> None:
+        secret = "shared-queue-secret"
+        midpoint = len(secret) // 2
+        leak_filter = SharedStreamLeakFilter((secret,))
+        stdout_release = leak_filter.feed(
+            "stdout",
+            b"O" * 256 + secret[:midpoint].encode("utf-8"),
+        )
+        self.assertTrue(stdout_release)
+        self.assertTrue(
+            all(segment.stream == "stdout" for segment in stdout_release)
+        )
+        self.assertIn(b"O", b"".join(segment.data for segment in stdout_release))
+
+        leak_filter.feed(
+            "stderr",
+            secret[midpoint:].encode("utf-8") + b"\nTRAIL",
+        )
+
+        self.assertTrue(leak_filter.detected)
+        self.assertTrue(leak_filter.cross_stream)
+        self.assertEqual(
+            leak_filter.suppressed_streams,
+            ("stdout", "stderr"),
+        )
 
     def test_background_descendant_cannot_hold_pipes_open(self) -> None:
         temp = tempfile.TemporaryDirectory()

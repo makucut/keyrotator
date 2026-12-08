@@ -253,6 +253,60 @@ class DirectExecTests(AccessTestBase):
             ["stdout", "stderr"],
         )
 
+    def test_mixed_and_partial_percent_encoding_is_suppressed_and_audited(
+        self,
+    ) -> None:
+        full_mixed = "".join(
+            f"%{byte:02X}" if index % 2 else f"%{byte:02x}"
+            for index, byte in enumerate(b"Synthetic-secret")
+        )
+        cases = (
+            ("Synthetic-secret", full_mixed),
+            ("sk-API-value", "sk-%41PI-value"),
+        )
+        for secret, encoded in cases:
+            with self.subTest(secret=secret):
+                self.store.values[
+                    "io.keyrotator.key.alpha-id"
+                ] = secret
+                split = max(1, len(encoded) // 2)
+                child = (
+                    "import sys,time;"
+                    f"sys.stdout.write({encoded[:split]!r});"
+                    "sys.stdout.flush();"
+                    "time.sleep(0.02);"
+                    f"sys.stdout.write({encoded[split:] + chr(10)!r});"
+                    "sys.stdout.flush()"
+                )
+                code, stdout, stderr = self.invoke(
+                    [
+                        "--key",
+                        "alpha-key",
+                        "--",
+                        sys.executable,
+                        "-c",
+                        child,
+                    ],
+                    environment={
+                        AGENT_CREDENTIAL_ENV: self.issued.credential
+                    },
+                )
+
+                self.assertEqual(code, 126)
+                self.assertNotIn(secret, stdout)
+                self.assertNotIn(encoded, stdout)
+                self.assertIn("output suppressed", stderr)
+                event = next(
+                    row
+                    for row in reversed(self.audit_rows())
+                    if row["action"] == "access.exec"
+                )
+                self.assertTrue(event["metadata"]["output_suppressed"])
+                self.assertEqual(
+                    event["reason_code"],
+                    "OUTPUT_SUPPRESSED",
+                )
+
     def test_legacy_grant_exec_forms_still_route_to_compatibility_path(
         self,
     ) -> None:

@@ -3,7 +3,24 @@ from __future__ import annotations
 import base64
 import re
 from dataclasses import dataclass
-from urllib.parse import quote, quote_plus
+
+
+@dataclass(frozen=True)
+class LeakMatch:
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class ReleasedSegment:
+    stream: str
+    data: bytes
+
+
+@dataclass
+class _PendingSegment:
+    stream: str
+    data: bytes
 
 
 def encoded_secret_forms(secret: str) -> tuple[bytes, ...]:
@@ -19,32 +36,38 @@ def encoded_secret_forms(secret: str) -> tuple[bytes, ...]:
         urlsafe_base64.rstrip(b"="),
         hexadecimal,
         hexadecimal.upper(),
-        quote(secret, safe="").encode("ascii"),
-        quote_plus(secret, safe="").encode("ascii"),
     }
-    percent_encoded = {
-        re.sub(
-            r"%[0-9A-F]{2}",
-            lambda match: match.group(0).lower(),
-            value,
-        )
-        for value in (
-            quote(secret, safe=""),
-            quote_plus(secret, safe=""),
-        )
-    }
-    forms.update(form.encode("ascii") for form in percent_encoded)
-    fully_percent_encoded = {
-        "".join(f"%{byte:02X}" for byte in raw),
-        "".join(f"%{byte:02x}" for byte in raw),
-    }
-    forms.update(form.encode("ascii") for form in fully_percent_encoded)
     return tuple(form for form in forms if form)
+
+
+def _percent_escape_pattern(byte: int) -> bytes:
+    encoded = f"{byte:02X}"
+    characters: list[str] = []
+    for character in encoded:
+        if character.isdigit():
+            characters.append(character)
+        else:
+            characters.append(f"[{character}{character.lower()}]")
+    return f"%{''.join(characters)}".encode("ascii")
+
+
+def _byte_pattern(byte: int) -> bytes:
+    literal = re.escape(bytes([byte]))
+    alternatives = [literal, _percent_escape_pattern(byte)]
+    if byte == ord(" "):
+        alternatives.append(re.escape(b"+"))
+    return b"(?:" + b"|".join(alternatives) + b")"
+
+
+def canonical_percent_pattern(raw: bytes) -> re.Pattern[bytes]:
+    expression = b"".join(_byte_pattern(byte) for byte in raw)
+    return re.compile(expression, re.DOTALL)
 
 
 @dataclass(frozen=True)
 class SecretPatternSet:
     patterns: tuple[bytes, ...]
+    canonical_patterns: tuple[re.Pattern[bytes], ...]
     carry_size: int
 
     @classmethod
@@ -60,109 +83,56 @@ class SecretPatternSet:
                 reverse=True,
             )
         )
-        carry_size = (
-            max(len(pattern) for pattern in patterns) - 1
-            if patterns
-            else 0
+        canonical_patterns = tuple(
+            canonical_percent_pattern(secret.encode("utf-8"))
+            for secret in secrets
+            if secret
+        )
+        maximum_length = max(
+            [
+                *(len(pattern) for pattern in patterns),
+                *(len(secret.encode("utf-8")) * 3 for secret in secrets),
+            ],
+            default=0,
         )
         return cls(
             patterns=patterns,
-            carry_size=carry_size,
+            canonical_patterns=canonical_patterns,
+            carry_size=max(0, maximum_length - 1),
         )
+
+    def first_match(self, data: bytes) -> LeakMatch | None:
+        matches: list[LeakMatch] = []
+        for pattern in self.patterns:
+            start = data.find(pattern)
+            if start >= 0:
+                matches.append(LeakMatch(start, start + len(pattern)))
+        for pattern in self.canonical_patterns:
+            match = pattern.search(data)
+            if match is not None:
+                matches.append(LeakMatch(match.start(), match.end()))
+        if not matches:
+            return None
+        return min(matches, key=lambda match: (match.start, -match.end))
 
     def __repr__(self) -> str:
         return "SecretPatternSet(patterns=<redacted>)"
 
 
-class StreamingLeakFilter:
-    def __init__(self, secrets: tuple[str, ...]) -> None:
-        self._patterns = SecretPatternSet.from_secrets(secrets)
-        self._buffer = b""
-        self._detected = False
-
-    @property
-    def detected(self) -> bool:
-        return self._detected
-
-    @property
-    def pending(self) -> bytes:
-        return self._buffer
-
-    def _first_match(self, data: bytes) -> int | None:
-        matches = [
-            index
-            for pattern in self._patterns.patterns
-            if (index := data.find(pattern)) >= 0
-        ]
-        return min(matches) if matches else None
-
-    def _protected_suffix_length(self, data: bytes) -> int:
-        maximum = min(len(data), self._patterns.carry_size)
-        for length in range(maximum, 0, -1):
-            suffix = data[-length:]
-            if any(
-                pattern.startswith(suffix) or pattern.endswith(suffix)
-                for pattern in self._patterns.patterns
-            ):
-                return length
-        return 0
-
-    def feed(self, data: bytes) -> bytes:
-        if self._detected or not data:
-            return b""
-        self._buffer += data
-        match_index = self._first_match(self._buffer)
-        if match_index is not None:
-            self._detected = True
-            safe = self._buffer[:match_index]
-            self._buffer = b""
-            return safe
-
-        carry_length = self._protected_suffix_length(self._buffer)
-        safe_length = len(self._buffer) - carry_length
-        safe = self._buffer[:safe_length]
-        self._buffer = self._buffer[safe_length:]
-        return safe
-
-    def finish(self) -> bytes:
-        if self._detected:
-            self._buffer = b""
-            return b""
-        match_index = self._first_match(self._buffer)
-        if match_index is not None:
-            self._detected = True
-            safe = self._buffer[:match_index]
-            self._buffer = b""
-            return safe
-        safe = self._buffer
-        self._buffer = b""
-        return safe
-
-    def discard(self) -> None:
-        self._buffer = b""
-
-    def __repr__(self) -> str:
-        return (
-            "StreamingLeakFilter("
-            f"detected={self._detected}, patterns=<redacted>)"
-        )
-
-
 class SharedStreamLeakFilter:
-    """Coordinate leak detection across stdout and stderr.
+    """Scan one globally ordered pending queue for stdout and stderr.
 
-    Pending suffixes are compared as both stdout+stderr and stderr+stdout.
-    Any match conservatively suppresses both streams. This can reject benign
-    byte sequences split across streams, but does not let reordered halves
-    reconstruct the secret.
+    The queue retains at least ``max_pattern_length - 1`` combined bytes when
+    enough data exists, then releases only the safe prefix back to each
+    original stream. Chunks from different streams are concatenated in the
+    order selector events are observed. This can reject benign bytes that
+    happen to form a secret across adjacent events, but prevents a secret from
+    escaping by splitting it between streams.
     """
 
     def __init__(self, secrets: tuple[str, ...]) -> None:
-        self._patterns = SecretPatternSet.from_secrets(secrets)
-        self._filters = {
-            "stdout": StreamingLeakFilter(secrets),
-            "stderr": StreamingLeakFilter(secrets),
-        }
+        self._pattern_set = SecretPatternSet.from_secrets(secrets)
+        self._pending: list[_PendingSegment] = []
         self._detected = False
         self._cross_stream = False
 
@@ -180,60 +150,146 @@ class SharedStreamLeakFilter:
             return ()
         return ("stdout", "stderr")
 
-    def _detect_cross_stream(self) -> bool:
-        stdout_pending = self._filters["stdout"].pending
-        stderr_pending = self._filters["stderr"].pending
-        if not stdout_pending or not stderr_pending:
-            return False
-        combined = (
-            stdout_pending + stderr_pending,
-            stderr_pending + stdout_pending,
-        )
-        if any(
-            pattern in candidate
-            for pattern in self._patterns.patterns
-            for candidate in combined
-        ):
-            self._detected = True
-            self._cross_stream = True
-            return True
-        return False
+    @property
+    def pending(self) -> bytes:
+        return b"".join(segment.data for segment in self._pending)
 
-    def _suppress_all(self) -> None:
-        for leak_filter in self._filters.values():
-            leak_filter.discard()
+    def _consume_prefix(
+        self,
+        length: int,
+    ) -> tuple[ReleasedSegment, ...]:
+        if length <= 0:
+            return ()
+        released: list[ReleasedSegment] = []
+        remaining = length
+        pending: list[_PendingSegment] = []
+        for segment in self._pending:
+            if remaining >= len(segment.data):
+                released.append(
+                    ReleasedSegment(segment.stream, segment.data)
+                )
+                remaining -= len(segment.data)
+                continue
+            if remaining > 0:
+                released.append(
+                    ReleasedSegment(
+                        segment.stream,
+                        segment.data[:remaining],
+                    )
+                )
+                pending.append(
+                    _PendingSegment(
+                        segment.stream,
+                        segment.data[remaining:],
+                    )
+                )
+                remaining = 0
+                continue
+            pending.append(segment)
+        self._pending = [segment for segment in pending if segment.data]
+        return tuple(released)
 
-    def feed(self, stream: str, data: bytes) -> bytes:
+    def _origins_for_range(self, start: int, end: int) -> set[str]:
+        origins: set[str] = set()
+        offset = 0
+        for segment in self._pending:
+            segment_end = offset + len(segment.data)
+            if start < segment_end and end > offset:
+                origins.add(segment.stream)
+            offset = segment_end
+        return origins
+
+    def _check_match(self) -> tuple[ReleasedSegment, ...] | None:
+        combined = self.pending
+        match = self._pattern_set.first_match(combined)
+        if match is None:
+            return None
+        origins = self._origins_for_range(match.start, match.end)
+        released = self._consume_prefix(match.start)
+        self._cross_stream = len(origins) > 1
+        self._detected = True
+        self._pending.clear()
+        return released
+
+    def feed(
+        self,
+        stream: str,
+        data: bytes,
+    ) -> tuple[ReleasedSegment, ...]:
         if self._detected or not data:
-            return b""
-        leak_filter = self._filters[stream]
-        safe = leak_filter.feed(data)
-        if leak_filter.detected:
-            self._detected = True
-        if not self._detected:
-            self._detect_cross_stream()
-        if self._detected:
-            self._suppress_all()
-        return safe
+            return ()
+        if self._pending and self._pending[-1].stream == stream:
+            self._pending[-1].data += data
+        else:
+            self._pending.append(_PendingSegment(stream, data))
+        detected_release = self._check_match()
+        if detected_release is not None:
+            return detected_release
 
-    def finish_all(self) -> dict[str, bytes]:
+        combined_length = sum(
+            len(segment.data) for segment in self._pending
+        )
+        release_length = max(
+            0,
+            combined_length - self._pattern_set.carry_size,
+        )
+        return self._consume_prefix(release_length)
+
+    def finish_all(self) -> tuple[ReleasedSegment, ...]:
         if self._detected:
-            return {}
-        if self._detect_cross_stream():
-            self._suppress_all()
-            return {}
-        tails: dict[str, bytes] = {}
-        for name, leak_filter in self._filters.items():
-            tails[name] = leak_filter.finish()
-            if leak_filter.detected:
-                self._detected = True
-                self._suppress_all()
-                return {}
-        return tails
+            return ()
+        detected_release = self._check_match()
+        if detected_release is not None:
+            return detected_release
+        released = tuple(
+            ReleasedSegment(segment.stream, segment.data)
+            for segment in self._pending
+        )
+        self._pending.clear()
+        return released
+
+    def discard(self) -> None:
+        self._pending.clear()
 
     def __repr__(self) -> str:
         return (
             "SharedStreamLeakFilter("
             f"detected={self._detected}, "
             f"cross_stream={self._cross_stream}, patterns=<redacted>)"
+        )
+
+
+class StreamingLeakFilter:
+    """Single-stream compatibility wrapper over the shared global filter."""
+
+    def __init__(self, secrets: tuple[str, ...]) -> None:
+        self._shared = SharedStreamLeakFilter(secrets)
+
+    @property
+    def detected(self) -> bool:
+        return self._shared.detected
+
+    @property
+    def pending(self) -> bytes:
+        return self._shared.pending
+
+    def feed(self, data: bytes) -> bytes:
+        return b"".join(
+            segment.data
+            for segment in self._shared.feed("stdout", data)
+        )
+
+    def finish(self) -> bytes:
+        return b"".join(
+            segment.data
+            for segment in self._shared.finish_all()
+        )
+
+    def discard(self) -> None:
+        self._shared.discard()
+
+    def __repr__(self) -> str:
+        return (
+            "StreamingLeakFilter("
+            f"detected={self.detected}, patterns=<redacted>)"
         )
