@@ -61,7 +61,8 @@ Makucut Local Worker       -> keyrotator
 - provider-aware credential inventory and selection
 - automatic rotation when a provider supports it
 - secure local credential storage
-- registered Agent identities with fixed credentials and access policies
+- registered Agent identities with fixed credentials and scopes assigned at
+  enrollment and stored by keyrotator
 - policy-scoped direct access to a key by its key name
 - single-key handoff-code issuance, expiry, use, and revocation
 - secure `exec` or pipe delivery to a child process
@@ -96,11 +97,30 @@ logical source credentials, required capabilities, and target sinks. The input
 contains references and policy, never credential values.
 
 `makucut-keys` and each deployment job authenticate to keyrotator as a
-registered Agent with a fixed credential and policy. The credential remains in
-trusted local secret storage and is never embedded in the manifest, plan, or
-deployment artifact. The manifest may name the intended Agent and policy by
-non-secret references, but it cannot grant authorization that keyrotator policy
-does not already provide.
+registered Agent with a fixed credential and enrolled scope. The credential
+remains in trusted local secret storage and is never embedded in the manifest,
+plan, or deployment artifact. The manifest may name the intended Agent and
+expected scope by non-secret references, but it cannot grant authorization that
+the scope stored by keyrotator does not already provide.
+
+### Agent identity and scope ownership
+
+A human with local vault authentication enrolls each `makucut-keys` service and
+deployment job as a registered Agent. Enrollment assigns the fixed credential
+and its authorization scope. keyrotator stores both. The scope may cover a
+personal key set, model or provider family, project, or all keys.
+
+The caller never supplies, selects, or widens Agent scope. The manifest and
+deployment job may identify an enrolled Agent by `agent_ref`, but keyrotator
+resolves authorization from the scope stored for that credential. Normal calls
+submit only the credential and a key selector. A selector outside the stored
+scope fails closed. Changing scope requires a human-authenticated keyrotator
+administration operation and is outside the `makucut-keys` plan and apply
+surface.
+
+When the manifest contains `policy_ref`, it is an expected-scope reference for
+preflight and audit comparison. It is not an authorization input, and a
+mismatch blocks the plan.
 
 ### Deployment profiles
 
@@ -187,13 +207,13 @@ profiles:
 | `deployment_ref` | Opaque deployment identity used in evidence | Must not contain an account ID or credential |
 | `profiles` | Makucut deployment profiles | A command targets exactly one profile |
 | `release_ref` | Opaque release or revision reference | Used to reject stale apply operations |
-| `execution` | Non-secret Agent and policy references | Resolve to a registered Agent authorized for this deployment |
+| `execution` | Non-secret Agent and expected-scope references | Resolve against an enrolled Agent and cannot assign or widen access |
 | `agent_ref` | Registered deployment identity | Fixed credentials are resolved outside the manifest |
-| `policy_ref` | keyrotator authorization policy | The policy, not the manifest, governs key access |
-| `sources` | Logical credential references | Resolve through keyrotator metadata and policy |
+| `policy_ref` | Expected keyrotator scope reference | Must match scope stored at enrollment and never defines access |
+| `sources` | Logical credential references | Resolve through keyrotator metadata and stored scope |
 | `provider_ref` | Provider family selected through keyrotator | Must be discoverable before apply |
-| `key_name` | Non-secret exact key reference | Direct access is allowed only when the registered Agent policy covers that key |
-| `rotation_preference` | `automatic`, `manual`, or `forbidden` | Automatic wins when supported and policy permits |
+| `key_name` | Non-secret exact key selector | Direct access is allowed only when the stored Agent scope covers that key |
+| `rotation_preference` | `automatic`, `manual`, or `forbidden` | Automatic wins when supported and stored scope permits |
 | `requirements` | Capabilities required by the deployment | Every requirement must have a usable source |
 | `sinks` | Desired secret destinations | Only built-in adapters are accepted |
 | `adapter` | Fixed sink adapter name | Unknown adapters fail closed |
@@ -210,8 +230,8 @@ A source is usable only when all of these conditions hold:
 
 - keyrotator recognizes the provider and key name
 - the registered deployment Agent is active
-- the Agent's fixed credential is valid and its policy authorizes the exact key
-  and operation
+- the Agent's fixed credential is valid and the scope stored at enrollment
+  authorizes the exact key and operation
 - the selected credential is enabled for the deployment profile
 - the provider capability is compatible with the manifest requirement
 - automatic rotation is supported, or the plan explicitly marks a manual
@@ -285,7 +305,7 @@ The product-level transfer path is:
 
 ```text
 keyrotator credential store
-  -> registered Agent policy and exact key name
+  -> stored Agent scope and exact key name
        or authorized single-key handoff code
   -> keyrotator exec or authenticated pipe
   -> fixed sink adapter in memory
@@ -306,6 +326,11 @@ cannot retrieve another key. The default lifetime is eight hours, and the code
 is reusable until expiry or revocation. Expired codes return an explicit expiry
 error.
 
+The handoff code is a temporary capability bound to one key. It is separate
+from the fixed Agent scope, cannot modify or extend that scope, and does not
+change which keys the redeeming process may select in normal Agent-authenticated
+calls.
+
 The handoff code is delivered through a secure local channel. It is never
 printed, committed, attached to a plan, or transmitted through chat. An apply
 operation that uses a handoff code and outlives it stops at the next transfer
@@ -315,9 +340,9 @@ use the replacement key name, or handoff delivery requires a code bound to that
 replacement.
 
 For normal Agent-authenticated operation, the deployment job requests values
-through keyrotator using the key name allowed by its fixed Agent policy. That
-path does not require a separate per-key grant. It uses only keyrotator access
-interfaces and never reads the underlying storage directly.
+through keyrotator using the key selector allowed by its stored enrollment
+scope. That path does not require a separate per-key grant. It uses only
+keyrotator access interfaces and never reads the underlying storage directly.
 
 When the target contract supports `exec` or a pipe, the sink adapter receives
 the value without placing it in command arguments or an Agent-visible output
@@ -374,7 +399,7 @@ The plan performs these checks:
 
 - parse and validate the manifest
 - resolve exactly one profile
-- verify exact key names, Agent policy, and provider capabilities
+- verify exact key selectors, stored Agent scope, and provider capabilities
 - determine whether automatic rotation is needed or supported
 - identify manual provisioning actions
 - validate sink adapters, target references, and permissions
@@ -402,10 +427,14 @@ value, a full or partial key fingerprint, an access code, or a sink credential.
 ### Apply
 
 `apply` is an explicit operation that consumes a current plan digest and runs as
-the registered deployment Agent. keyrotator policy authorizes the deployment
-operation, exact keys, and requested actions. The product does not require a
-second per-key grant or a multi-stage human approval ceremony. A single-key
-handoff code is used only when its anonymous delivery property is needed.
+the registered deployment Agent. keyrotator authorizes the deployment
+operation, exact keys, and requested actions from the stored enrollment scope.
+The product does not require a second per-key grant or a multi-stage human
+approval ceremony. A single-key handoff code is used only when its anonymous
+delivery property is needed.
+The fixed credential identifies the deployment job, keyrotator resolves its
+scope from enrollment, and neither the command nor the API request can supply
+or widen a scope.
 
 Apply rejects a plan when the manifest, release reference, keyrotator
 compatibility, or sink metadata has changed. It then requires a new plan.
@@ -416,8 +445,8 @@ The apply sequence is:
 2. Revalidate the plan digest and all preconditions.
 3. Provision or rotate provider credentials through keyrotator when planned.
 4. Create a checkpoint containing metadata-only prior and desired references.
-5. Request each value through keyrotator under the registered Agent policy by
-   exact key name, or issue a source-bound handoff code when the receiving sink
+5. Request each value through keyrotator under the stored Agent scope by exact
+   key selector, or issue a source-bound handoff code when the receiving sink
    process must not know the key name, then transfer the value to one sink
    adapter through `exec`, a pipe, or another authenticated in-memory boundary.
 6. Stage sink changes where the target supports staging.
@@ -437,8 +466,8 @@ not retrieve their plaintext values.
 
 Verification includes:
 
-- keyrotator reports the registered Agent and policy as active
-- the registered Agent policy still authorizes the intended key name
+- keyrotator reports the registered Agent and stored enrollment scope as active
+- the stored enrollment scope still authorizes the intended key selector
 - keyrotator reports the intended source as enabled
 - the sink reports the expected secret reference or active version
 - the application deployment references the expected version or deployment
@@ -513,8 +542,15 @@ rather than reconstructed from inference.
   artifact, command arguments, shell history, audit event, issue comment, task
   record, chat, or Agent prompt.
 - `makucut-keys` reads provider credential content only through keyrotator.
-- Direct access by key name is allowed only within the registered Agent's fixed
-  policy for the exact key and operation.
+- Agent scope is assigned only at human-authenticated fixed-credential
+  enrollment and is stored by keyrotator.
+- Normal Agent calls submit only the credential and key selector. A caller
+  cannot supply, replace, or widen scope through a manifest, command, API
+  request, or deployment job.
+- Direct access by key name is allowed only within the stored Agent scope for
+  the exact key and operation.
+- A single-key handoff code is a temporary capability separate from the fixed
+  Agent scope.
 - Every sink adapter uses a fixed, reviewed transport path.
 - Plans and audit records use aliases and opaque references.
 - Access codes and temporary grants can be revoked without changing a
@@ -531,9 +567,10 @@ rather than reconstructed from inference.
 | Key printed in logs, CI, or chat | Metadata-only output, fixed adapters, output filtering, no chat transfer | Local process compromise can observe memory or inherited descriptors |
 | Key exposed through shell history or process arguments | Secure `exec`, pipe, or intake path that avoids command arguments | A custom child process can deliberately print a received value |
 | Handoff code stolen | High-entropy code bound to one source key, secure local delivery, expiry, explicit revocation | The holder can retrieve the bound key until expiry or revocation, but cannot retrieve another key |
-| Fixed Agent credential stolen | Registered identity, fixed policy, explicit revocation, metadata-only audit | The holder can access keys allowed by that Agent policy until the credential is revoked |
+| Fixed Agent credential stolen | Registered identity, stored scope, explicit revocation, metadata-only audit | The holder can access keys allowed by that Agent scope until the credential is revoked |
 | Provider key leaked | Inventory, replacement-first rotation, sink update, retirement | Detection depends on provider and operator workflow |
 | Sink over-permission | Adapter preflight and least-privilege sink credentials | Misconfiguration can expose a larger sink scope |
+| Caller attempts to widen Agent scope | keyrotator accepts only the credential and key selector, then authorizes from stored enrollment scope | A compromised credential retains the access assigned to that Agent until revoked |
 | Cloudflare secret cannot be read back | Plan states rollback limitations before apply | Some failed changes require roll-forward recovery |
 | VPS root compromise | Restricted ownership, atomic writes, secure transport, external audit | A compromised host can access values available to the service |
 | Local workstation compromise | Avoid plaintext artifacts and reduce Agent exposure | Strong isolation from local administrators is out of scope |
@@ -588,7 +625,10 @@ contains a credential value or access code.
 
 Every command and deployment job authenticates as a registered Agent. Fixed
 credentials are resolved from trusted local secret storage and are not accepted
-as command arguments, manifest fields, or chat input.
+as command arguments, manifest fields, or chat input. keyrotator resolves the
+Agent scope from fixed-credential enrollment. Normal calls submit only the
+credential and key selector. No command, API field, manifest setting, or
+deployment job can submit, replace, or widen that scope.
 
 The API equivalent uses the same operations and idempotency keys. Long-running
 apply operations return an operation identifier and emit metadata-only progress
@@ -608,12 +648,17 @@ available for rollback or roll-forward recovery.
 - secure `exec` or authenticated pipe delivery
 - metadata-only transfer and rotation events
 
-The registered Agent normally requests a key by name within its fixed policy.
+The registered Agent normally requests a key by name within the scope stored
+for its fixed credential. Normal calls submit only the credential and key
+selector, and keyrotator rejects any attempt to supply or widen authorization
+scope.
 For anonymous one-key delivery, keyrotator binds a temporary handoff code to one
 concrete key and returns that key's current active value when the code is
 submitted. The recipient supplies only the code and does not repeat the key
 name, provider, or profile. The response does not expose another key. Codes
-default to eight hours and remain reusable until expiry or revocation.
+default to eight hours and remain reusable until expiry or revocation. A
+handoff code is separate from and neither extends nor replaces the fixed Agent
+scope.
 
 The current keyrotator build may expose per-profile and per-provider temporary
 grants as a compatibility bridge. `makucut-keys` can use that bridge only
@@ -633,8 +678,8 @@ plaintext environment export, dashboard retrieval, or interactive key paste.
 - logical capability and source credential mapping
 - automatic and manual provider provisioning workflows
 - keyrotator access-code, temporary-grant, and secure `exec` integration
-- registered Agent authentication, fixed credentials, key-name policy, and
-  single-key handoff integration
+- registered Agent authentication, fixed credentials, stored scope,
+  selector-based access, and single-key handoff integration
 - fixed sink adapters for GCP Secret Manager, Cloudflare Worker secrets, and
   secure VPS-managed storage
 - inventory, plan, apply, verify, status, checkpoint, and rollback product flows
@@ -648,6 +693,8 @@ plaintext environment export, dashboard retrieval, or interactive key paste.
 - provider request routing or model selection at runtime
 - application source changes required to consume a secret reference
 - provisioning or administration of the underlying cloud infrastructure
+- assigning or widening Agent scope from a manifest, command, API request, or
+  deployment job
 - an open third-party plugin ecosystem
 - a plaintext secret retrieval endpoint hosted by `makucut-keys`
 - storing provider values in deployment artifacts
