@@ -7,6 +7,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from keyrotator.auth.session import (
+    HumanSessionError,
+    authorize_human_or_legacy_tty,
+)
 from keyrotator.errors import KeyrotatorError
 from keyrotator.paths import runtime_paths
 from keyrotator.state.migrate import (
@@ -24,11 +28,53 @@ def _emit_json(value: Any) -> None:
 
 def _add_common_paths(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--db", type=Path)
+    parser.add_argument("--session-db", type=Path)
+    parser.add_argument("--session-stdin", action="store_true")
     parser.add_argument("--registry", type=Path)
     parser.add_argument("--grants", type=Path)
     parser.add_argument("--legacy-state", type=Path)
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--json", action="store_true")
+
+
+def _authorize_destructive_migration(
+    args: argparse.Namespace,
+    *,
+    action: str,
+) -> int | None:
+    database_path = (
+        args.session_db.expanduser()
+        if getattr(args, "session_db", None)
+        else default_database_path()
+    )
+    try:
+        authorize_human_or_legacy_tty(
+            action=action,
+            database_path=database_path,
+            use_stdin=bool(getattr(args, "session_stdin", False)),
+        )
+    except HumanSessionError as error:
+        if args.json:
+            _emit_json(error.as_dict())
+        else:
+            print(error.message, file=sys.stderr)
+        return 1
+    except (KeyrotatorError, OSError, sqlite3.Error, ValueError) as error:
+        output = (
+            error.as_dict()
+            if isinstance(error, KeyrotatorError)
+            else {
+                "ok": False,
+                "error": "HUMAN_AUTH_FAILED",
+                "message": "human authorization failed",
+            }
+        )
+        if args.json:
+            _emit_json(output)
+        else:
+            print(str(output["message"]), file=sys.stderr)
+        return 1
+    return None
 
 
 def _service(args: argparse.Namespace) -> MigrationService:
@@ -168,6 +214,13 @@ def _cmd_apply(argv: list[str], prog: str) -> int:
     _add_common_paths(parser)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if not args.dry_run:
+        authorization_error = _authorize_destructive_migration(
+            args,
+            action="migration apply",
+        )
+        if authorization_error is not None:
+            return authorization_error
     try:
         result = _service(args).apply(dry_run=args.dry_run)
     except (KeyrotatorError, OSError, sqlite3.Error, ValueError) as error:
@@ -210,9 +263,17 @@ def _cmd_rollback(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=f"{prog} migrate rollback")
     parser.add_argument("--backup", type=Path, required=True)
     parser.add_argument("--db", type=Path)
+    parser.add_argument("--session-db", type=Path)
+    parser.add_argument("--session-stdin", action="store_true")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    authorization_error = _authorize_destructive_migration(
+        args,
+        action="migration rollback",
+    )
+    if authorization_error is not None:
+        return authorization_error
     service_args = argparse.Namespace(
         db=args.db,
         backup_dir=args.backup_dir,

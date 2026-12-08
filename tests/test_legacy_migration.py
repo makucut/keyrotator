@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from keyrotator.auth.session import HUMAN_SESSION_TOKEN_ENV, SessionManager
 from keyrotator.errors import MigrationInputError, RollbackBlockedError
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import MigrationService
@@ -239,15 +241,34 @@ class LegacyMigrationTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(user_version, 0)
 
+        session_database = self.root / "session-state" / "state.db"
+        created = SessionManager(
+            session_database,
+            token_factory=lambda: "test-session-token-" + ("l" * 40),
+        ).create()
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            patch.dict(
+                os.environ,
+                {HUMAN_SESSION_TOKEN_ENV: created.token},
+                clear=False,
+            ),
+            patch(
+                "keyrotator.auth.session.platform.system",
+                return_value="Darwin",
+            ),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             exit_code = main(
                 [
                     "migrate",
                     "apply",
                     "--db",
                     str(self.database),
+                    "--session-db",
+                    str(session_database),
                     "--registry",
                     str(self.registry),
                     "--grants",

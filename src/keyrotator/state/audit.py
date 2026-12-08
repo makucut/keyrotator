@@ -10,6 +10,8 @@ from .schema import metadata_json
 
 MIGRATION_ACTOR_TYPE = "migration"
 MIGRATION_ACTOR_ID = "operations"
+AUTH_ACTOR_TYPE = "human"
+AUTH_ACTOR_ID = "local-user"
 
 
 def append_event(
@@ -89,8 +91,19 @@ def has_business_events(connection: sqlite3.Connection) -> bool:
         """
         SELECT COUNT(*) AS count
         FROM audit_events
-        WHERE actor_type != ? OR actor_id != ?
+        WHERE (actor_type != ? OR actor_id != ?)
+          AND NOT (
+              actor_type = ?
+              AND action IN (
+                  'auth.login',
+                  'auth.logout',
+                  'auth.legacy-tty',
+                  'auth.session.invalid',
+                  'auth.session.expired',
+                  'auth.session.revoked'
+              )
+          )
         """,
-        (MIGRATION_ACTOR_TYPE, MIGRATION_ACTOR_ID),
+        (MIGRATION_ACTOR_TYPE, MIGRATION_ACTOR_ID, AUTH_ACTOR_TYPE),
     ).fetchone()
     return bool(row and row["count"])

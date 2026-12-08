@@ -10,6 +10,7 @@ from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from keyrotator.auth.session import HUMAN_SESSION_TOKEN_ENV, SessionManager
 from keyrotator.errors import MigrationChecksumError, MigrationInputError
 from keyrotator.state.db import database_connection, table_names
 from keyrotator.state.migrate import MigrationService
@@ -195,6 +196,11 @@ class SchemaMigrationTests(unittest.TestCase):
         state_dir = self.root / "cli-state"
         database = state_dir / "state.db"
         grants = self.root / "grants.json"
+        session_database = self.root / "session-state" / "state.db"
+        created = SessionManager(
+            session_database,
+            token_factory=lambda: "test-session-token-" + ("s" * 40),
+        ).create()
 
         def invoke(argv: list[str]) -> tuple[int, dict[str, object], str]:
             stdout = io.StringIO()
@@ -203,19 +209,32 @@ class SchemaMigrationTests(unittest.TestCase):
                 code = main(argv, prog="keyrotator")
             return code, json.loads(stdout.getvalue()), stderr.getvalue()
 
-        code, applied, stderr = invoke(
-            [
-                "migrate",
-                "apply",
-                "--db",
-                str(database),
-                "--registry",
-                str(self.registry),
-                "--grants",
-                str(grants),
-                "--json",
-            ]
-        )
+        with (
+            patch.dict(
+                os.environ,
+                {HUMAN_SESSION_TOKEN_ENV: created.token},
+                clear=False,
+            ),
+            patch(
+                "keyrotator.auth.session.platform.system",
+                return_value="Darwin",
+            ),
+        ):
+            code, applied, stderr = invoke(
+                [
+                    "migrate",
+                    "apply",
+                    "--db",
+                    str(database),
+                    "--session-db",
+                    str(session_database),
+                    "--registry",
+                    str(self.registry),
+                    "--grants",
+                    str(grants),
+                    "--json",
+                ]
+            )
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(applied["applied_versions"], [1])
 
@@ -241,17 +260,30 @@ class SchemaMigrationTests(unittest.TestCase):
         self.assertTrue(paths["dry_run"])
         self.assertFalse(paths["changed"])
 
-        code, rolled_back, stderr = invoke(
-            [
-                "migrate",
-                "rollback",
-                "--backup",
-                str(applied["backup"]),
-                "--db",
-                str(database),
-                "--json",
-            ]
-        )
+        with (
+            patch.dict(
+                os.environ,
+                {HUMAN_SESSION_TOKEN_ENV: created.token},
+                clear=False,
+            ),
+            patch(
+                "keyrotator.auth.session.platform.system",
+                return_value="Darwin",
+            ),
+        ):
+            code, rolled_back, stderr = invoke(
+                [
+                    "migrate",
+                    "rollback",
+                    "--backup",
+                    str(applied["backup"]),
+                    "--db",
+                    str(database),
+                    "--session-db",
+                    str(session_database),
+                    "--json",
+                ]
+            )
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(rolled_back["restored"], str(database))
 
