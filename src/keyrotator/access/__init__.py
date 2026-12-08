@@ -29,6 +29,11 @@ from .resolver import (
     KeyResolver,
     ManagedKey,
 )
+from .secret_store import (
+    MacOSKeychainSecretStore,
+    SecretRead,
+    keychain_secret_service,
+)
 
 
 __all__ = [
@@ -47,6 +52,7 @@ __all__ = [
     "KeyBindingMetadata",
     "keychain_service",
     "KeyResolver",
+    "MacOSKeychainSecretStore",
     "ManagedKey",
     "matches_provider",
     "normalize",
@@ -54,6 +60,8 @@ __all__ = [
     "provider_aliases",
     "resolve_access",
     "resolve_which",
+    "SecretRead",
+    "keychain_secret_service",
     "validate_handoff_code_output_fd",
     "write_handoff_code_fd",
 ]

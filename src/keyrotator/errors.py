@@ -65,6 +65,22 @@ class KeyUnavailableError(KeyrotatorError):
     code = "KEY_UNAVAILABLE"
 
 
+class SecretReadError(KeyrotatorError):
+    code = "SECRET_READ_FAILED"
+
+
+class KeyEnvironmentBindingError(KeyrotatorError):
+    code = "KEY_ENV_BINDING_INVALID"
+
+
+class ChildCommandRequiredError(KeyrotatorError):
+    code = "CHILD_COMMAND_REQUIRED"
+
+
+class AccessCodeInputError(KeyrotatorError):
+    code = "ACCESS_CODE_INPUT_INVALID"
+
+
 class HandoffCodeError(KeyrotatorError):
     code = "HANDOFF_CODE_ERROR"
 

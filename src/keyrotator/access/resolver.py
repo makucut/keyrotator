@@ -35,6 +35,7 @@ class ManagedKey:
     enabled: bool
     lifecycle_state: str
     active_version: int | None
+    storage_service: str | None
     created_at: str
     rotated_at: str | None
     next_due: str | None
@@ -141,6 +142,11 @@ def _key_from_row(
             if row["active_version"] is not None
             else None
         ),
+        storage_service=(
+            str(row["storage_service"])
+            if row["storage_service"] is not None
+            else None
+        ),
         created_at=str(row["created_at"]),
         rotated_at=(
             str(row["rotated_at"])
@@ -170,7 +176,8 @@ class KeyResolver:
             key_rows = connection.execute(
                 """
                 SELECT key_id, key_name, provider_id, enabled,
-                       lifecycle_state, active_version, created_at,
+                       lifecycle_state, active_version, storage_service,
+                       created_at,
                        rotated_at, next_due, rotation_capability,
                        metadata_json
                 FROM keys

@@ -4,6 +4,12 @@ import sys
 
 
 MINIMUM_PYTHON = (3, 11)
+LEGACY_EXEC_OPTIONS = (
+    "--grant-id",
+    "--force-grant",
+    "--profile",
+    "--provider",
+)
 
 
 def _check_python() -> bool:
@@ -15,6 +21,19 @@ def _check_python() -> bool:
         file=sys.stderr,
     )
     return False
+
+
+def _requests_legacy_exec(arguments: list[str]) -> bool:
+    option_arguments = (
+        arguments[: arguments.index("--")]
+        if "--" in arguments
+        else arguments
+    )
+    return any(
+        argument == option or argument.startswith(f"{option}=")
+        for argument in option_arguments
+        for option in LEGACY_EXEC_OPTIONS
+    )
 
 
 def _run(prog: str, argv: list[str] | None) -> int:
@@ -33,6 +52,23 @@ def _run(prog: str, argv: list[str] | None) -> int:
             command=arguments[0],
             prog=prog,
         )
+    if (
+        prog == "keyrotator"
+        and arguments
+        and arguments[0] == "get"
+    ):
+        from keyrotator.cli.commands.get import run_get_command
+
+        return run_get_command(arguments[1:], prog=prog)
+    if (
+        prog == "keyrotator"
+        and arguments
+        and arguments[0] == "exec"
+        and not _requests_legacy_exec(arguments)
+    ):
+        from keyrotator.cli.commands.exec import run_exec_command
+
+        return run_exec_command(arguments[1:], prog=prog)
     from makucut_keys.cli import main as cli_main
 
     return cli_main(arguments, prog=prog)

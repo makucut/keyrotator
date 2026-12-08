@@ -76,6 +76,7 @@ def authorize_command(
     environ: Mapping[str, str] | None,
     stdin: IO[str],
     request: Mapping[str, Any] | None = None,
+    authorizer: Authorizer | None = None,
 ) -> tuple[AuthorizationIdentity, Authorizer]:
     fields = request if request is not None else request_fields(args)
     reject_scope_request_fields(fields)
@@ -88,7 +89,7 @@ def authorize_command(
         if args.session_db is not None
         else database_path
     )
-    authorizer = Authorizer(
+    active_authorizer = authorizer or Authorizer(
         database_path,
         session_database_path=session_database_path,
     )
@@ -101,21 +102,21 @@ def authorize_command(
             request_fields=fields,
         )
         return (
-            authorizer.authenticate_agent(
+            active_authorizer.authenticate_agent(
                 credential,
                 request_fields=fields,
             ),
-            authorizer,
+            active_authorizer,
         )
 
     if args.session_stdin:
         token = read_session_token(stdin=stdin, use_stdin=True)
         return (
-            authorizer.authenticate_human(
+            active_authorizer.authenticate_human(
                 token,
                 request_fields=fields,
             ),
-            authorizer,
+            active_authorizer,
         )
 
     if values.get(AGENT_CREDENTIAL_ENV, "").strip():
@@ -124,21 +125,21 @@ def authorize_command(
             request_fields=fields,
         )
         return (
-            authorizer.authenticate_agent(
+            active_authorizer.authenticate_agent(
                 credential,
                 request_fields=fields,
             ),
-            authorizer,
+            active_authorizer,
         )
 
     if values.get(HUMAN_SESSION_TOKEN_ENV, "").strip():
         token = read_session_token(environ=values)
         return (
-            authorizer.authenticate_human(
+            active_authorizer.authenticate_human(
                 token,
                 request_fields=fields,
             ),
-            authorizer,
+            active_authorizer,
         )
 
     raise AuthorizationRequiredError(
