@@ -51,7 +51,8 @@
 | keyrotator Contract v1 | 已冻结 | 命令、JSON、错误码、访问和 audit 契约已落入 `docs/product/keyrotator-contract-v1.md` |
 | keyrotator R3-R5 | 未完成 | R3/R5 未开始；R4 仅有现有 Dashboard、backup、sync 和 audit retention 基础，目标升级未完成 |
 | makucut-keys M0 | 已完成 | Contract v1 已冻结，可作为后续独立包的兼容基础 |
-| makucut-keys M1-M5 | 未开始 | 独立包、manifest、apply、sinks、verify/rollback 尚未实施 |
+| makucut-keys M1 | 部分完成 | 独立包骨架已在 `/Users/jacobcy/makucut-keys` 完成；wheel/sdist、配置路径和版本入口已验证，M1 剩余打包与 CI 工作未完成 |
+| makucut-keys M2-M5 | 未开始 | manifest、apply、sinks、verify/rollback 尚未实施 |
 
 ## Dashboard 当前统计
 
@@ -81,6 +82,7 @@
 - Volces Ark API Key 轮转。
 - Tencent Coding Plan Key 明确移出轮转范围；TokenHub MaaS Key 已纠正并同步。
 - 完成 keyrotator R0-R2 与 Contract v1 实现。
+- 建立独立 `makucut-keys` 包骨架，wheel/sdist 和临时 venv 版本入口已验证。
 - Python 3.15 下 230 项 unittest 通过，且 `ResourceWarning` 作为错误执行。
 - 桌面和手机截图检查通过。
 
@@ -88,7 +90,7 @@
 
 - 其他预留 Key：1 条（Tencent Coding Plan，暂不启用）。
 - keyrotator R3-R5：统一 Provider Adapter、rotation service、recovery/operator surface 和发布。
-- makucut-keys M1-M5：独立包、manifest、secure apply、sinks、verify/rollback。
+- makucut-keys M1 剩余：打包与 CI 收口；M2-M5：manifest、secure apply、sinks、verify/rollback。
 - 当前机 `op` CLI 已安装，但未登录 1Password；跨机导出待用户登录后执行。
 - 费用 API Key 以外的生产密钥仍由其他运维面管理。
 
