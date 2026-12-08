@@ -51,18 +51,22 @@ class HandoffIssueTests(unittest.TestCase):
         initialize_database(self.database)
         self.clock = MutableClock()
         self.human_token = "handoff-human-" + ("h" * 40)
-        SessionManager(
+        self.session_manager = SessionManager(
             self.database,
             clock=self.clock,
             token_factory=lambda: self.human_token,
-        ).create()
+        )
+        self.session_manager.create()
         self.agent_service = AgentService(
             self.database,
             agent_id_factory=lambda: "agent-handoff00000000000001",
             clock=self.clock,
         )
         self.agent = self.agent_service.register("handoff-agent")
-        self.authorizer = Authorizer(self.database)
+        self.authorizer = Authorizer(
+            self.database,
+            session_manager=self.session_manager,
+        )
         self.human_identity = self.authorizer.authenticate_human(
             self.human_token
         )
@@ -147,15 +151,19 @@ class HandoffIssueTests(unittest.TestCase):
     ) -> tuple[int, dict[str, object], str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
-        code = run_access_command(
-            argv,
-            prog="keyrotator",
-            service=service,
-            environ=environment,
-            stdin=io.StringIO(),
-            stdout=stdout,
-            stderr=stderr,
-        )
+        with patch(
+            "keyrotator.cli.commands.authz.Authorizer",
+            return_value=self.authorizer,
+        ):
+            code = run_access_command(
+                argv,
+                prog="keyrotator",
+                service=service,
+                environ=environment,
+                stdin=io.StringIO(),
+                stdout=stdout,
+                stderr=stderr,
+            )
         payload = json.loads(stdout.getvalue()) if stdout.getvalue() else {}
         return code, payload, stdout.getvalue(), stderr.getvalue()
 

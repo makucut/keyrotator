@@ -63,6 +63,7 @@ class HumanSessionTests(unittest.TestCase):
         code = run_auth_command(
             argv,
             prog="keyrotator",
+            session_manager=self.manager,
             platform_name=platform_name,
             stdin=io.StringIO(stdin),
             stdout=stdout,
@@ -278,6 +279,10 @@ class HumanSessionTests(unittest.TestCase):
                 patch(
                     "keyrotator.auth.session.platform.system",
                     return_value="Darwin",
+                ),
+                patch(
+                    "keyrotator.auth.session.SessionManager",
+                    return_value=session_manager,
                 ),
                 redirect_stdout(stdout),
                 redirect_stderr(stderr),
