@@ -51,8 +51,9 @@
 | keyrotator Contract v1 | 已冻结 | 命令、JSON、错误码、访问和 audit 契约已落入 `docs/product/keyrotator-contract-v1.md` |
 | keyrotator R3-R5 | 部分完成 | KR-100 Provider Adapter 契约已完成；KR-110+ Provider 迁移、R4/R5 和发布仍未完成 |
 | makucut-keys M0 | 已完成 | Contract v1 已冻结，可作为后续独立包的兼容基础 |
-| makucut-keys M1 | 部分完成 | 独立包已完成本地源码、wheel、sdist 和 `uvx` 运行验证；CI 尚未完成，公网发布延后到 M5 |
-| makucut-keys M2-M5 | 未开始 | manifest、apply、sinks、verify/rollback 尚未实施 |
+| makucut-keys M1 | 已完成 | 独立包已具备路径/权限、包资源、稳定退出码、基础 CI、wheel/sdist 和仓库外 `uvx` 验证；公网发布延后到 M5 |
+| makucut-keys M2 | 待接手 | Manifest、Profile 与 Target 校验已定义，尚未实施 |
+| makucut-keys M3-M5 | 未开始 | secure apply、sinks、verify/rollback 尚未实施 |
 
 ## Dashboard 当前统计
 
@@ -84,6 +85,7 @@
 - 完成 keyrotator R0-R2 与 Contract v1 实现。
 - 建立独立 `makucut-keys` 包骨架，wheel/sdist 和临时 venv 版本入口已验证。
 - 完成独立包的本地 `uvx` 运行、wheel/sdist、发布说明和升级/回滚预案。
+- 完成 `makucut-keys` M1：config/state/plan/evidence 路径、`0700`/`0600` 权限检查、importlib package data、稳定退出码、基础 CI 和仓库外安装冒烟测试已落地。
 - 完成 KR-100 Provider Adapter 契约，typed capability/operation 和 fake adapter 测试已落地。
 - Python 3.15 下 242 项 unittest 通过，且 `ResourceWarning` 作为错误执行。
 - 桌面和手机截图检查通过。
@@ -92,16 +94,17 @@
 
 - 其他预留 Key：1 条（Tencent Coding Plan，暂不启用）。
 - keyrotator R3-R5：KR-110 rotation service、Provider 迁移、recovery/operator surface 和发布。
-- makucut-keys M1 剩余：CI 收口；M2-M5：manifest、secure apply、sinks、verify/rollback 与最终公网发布。
+- makucut-keys M2-M5：manifest、secure apply、sinks、verify/rollback 与最终公网发布。
 - 当前机 `op` CLI 已安装，但未登录 1Password；跨机导出待用户登录后执行。
 - 费用 API Key 以外的生产密钥仍由其他运维面管理。
 
 ## 下一步
 
-1. 重新启用 MiniMax 时，先建立主备池。
-2. 为 DeepSeek 预置下一周期 standby。
-3. 完成旧 R2 Token 撤销前的应用级发布验证（范围外交接）。
-4. 在 Google Cloud Billing Export 中启用标准用量成本导出到 `keyrotator_billing`。
+1. 接手 `makucut-keys` M2，完成 Manifest、Profile 与 Target 校验。
+2. 重新启用 MiniMax 时，先建立主备池。
+3. 为 DeepSeek 预置下一周期 standby。
+4. 完成旧 R2 Token 撤销前的应用级发布验证（范围外交接）。
+5. 在 Google Cloud Billing Export 中启用标准用量成本导出到 `keyrotator_billing`。
 
 ## 风险
 
