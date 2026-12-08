@@ -5,9 +5,11 @@ import shutil
 import subprocess
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from keyrotator.providers import ProviderCapability
 from keyrotator.resources import (
     CLOUDFLARE_POLICY_RESOURCE,
     resource_exists,
@@ -69,6 +71,75 @@ MANUAL_STANDBY_ACTIONS = {
     "deepseek_site",
     *STANDBY_MANAGED_KEYS.keys(),
 }
+
+
+@dataclass(frozen=True)
+class LegacyProviderDispatch:
+    """Compatibility routing for provider code that has not migrated yet."""
+
+    action: str
+    provider_id: str
+    capability: ProviderCapability
+
+    def execute(self) -> str:
+        return _dispatch_legacy_rotation_action(self.action)
+
+
+_LEGACY_PROVIDER_DISPATCHES = {
+    "deepseek_site": LegacyProviderDispatch(
+        "deepseek_site",
+        "deepseek",
+        ProviderCapability.MANUAL,
+    ),
+    "volces-shared": LegacyProviderDispatch(
+        "volces-shared",
+        "volces",
+        ProviderCapability.ASSISTED,
+    ),
+    "minimax-cn": LegacyProviderDispatch(
+        "minimax-cn",
+        "minimax",
+        ProviderCapability.ASSISTED,
+    ),
+    "minimax-intl": LegacyProviderDispatch(
+        "minimax-intl",
+        "minimax",
+        ProviderCapability.ASSISTED,
+    ),
+    "dashscope_auto": LegacyProviderDispatch(
+        "dashscope_auto",
+        "dashscope",
+        ProviderCapability.AUTOMATIC,
+    ),
+    "gemini_auto": LegacyProviderDispatch(
+        "gemini_auto",
+        "gemini",
+        ProviderCapability.AUTOMATIC,
+    ),
+    "tokenhub_auto": LegacyProviderDispatch(
+        "tokenhub_auto",
+        "tokenhub",
+        ProviderCapability.AUTOMATIC,
+    ),
+    "openrouter_business": LegacyProviderDispatch(
+        "openrouter_business",
+        "openrouter",
+        ProviderCapability.AUTOMATIC,
+    ),
+    "cloudflare_ai": LegacyProviderDispatch(
+        "cloudflare_ai",
+        "cloudflare",
+        ProviderCapability.AUTOMATIC,
+    ),
+}
+
+
+def legacy_provider_dispatch(action: str) -> LegacyProviderDispatch:
+    try:
+        return _LEGACY_PROVIDER_DISPATCHES[action]
+    except KeyError:
+        raise KeyError(action) from None
+
 
 class HttpStatusError(RuntimeError):
     def __init__(self, status: int, message: str) -> None:
@@ -1158,7 +1229,7 @@ def action_ready(action: str, keychain: KeychainClient | None = None) -> bool:
     return False
 
 
-def run_rotation_action(action: str) -> str:
+def _dispatch_legacy_rotation_action(action: str) -> str:
     if action == "deepseek_site":
         with resource_path(SCRIPTS["deepseek-switch"]) as script_path:
             result = subprocess.run(
@@ -1189,4 +1260,8 @@ def run_rotation_action(action: str) -> str:
     if action == "cloudflare_ai":
         return rotate_cloudflare_ai()
     raise KeyError(action)
+
+
+def run_rotation_action(action: str) -> str:
+    return legacy_provider_dispatch(action).execute()
 
