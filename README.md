@@ -34,17 +34,42 @@ hardening remain target work.
 
 ## Command Ownership
 
-The independent `makucut-keys` Python package owns the target command and is
-intended to run through `uvx`:
+The independent `makucut-keys` Python package owns the target command. During
+local development it runs from its checkout:
 
 ```bash
-uvx --from makucut-keys makucut-keys --version
+uvx --from /Users/jacobcy/makucut-keys makucut-keys --version
 ```
+
+Public PyPI publication remains deferred until the package has real manifest,
+planning, and secure apply functionality.
 
 The keyrotator wheel installs only the `keyrotator` console script. Its legacy
 deployment commands remain reachable during migration through
 `keyrotator <subcommand>`. The source checkout also keeps
 `./bin/makucut-keys` as a legacy compatibility entry.
+
+### Local keyrotator command
+
+The source checkout provides the independent command directly:
+
+```bash
+./bin/keyrotator --version
+```
+
+Build and install the wheel when a persistent user-level command is needed:
+
+```bash
+uv build --wheel
+uv tool install dist/keyrotator-0.1.0-py3-none-any.whl
+keyrotator --version
+```
+
+For temporary execution, `uvx` also works from the checkout:
+
+```bash
+uvx --from . keyrotator --version
+```
 
 ## What Makes keyrotator Different
 
