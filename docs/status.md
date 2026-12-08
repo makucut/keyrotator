@@ -51,7 +51,7 @@
 | keyrotator Contract v1 | 已冻结 | 命令、JSON、错误码、访问和 audit 契约已落入 `docs/product/keyrotator-contract-v1.md` |
 | keyrotator R3-R5 | 部分完成 | KR-100 Provider Adapter 契约已完成；KR-110+ Provider 迁移、R4/R5 和发布仍未完成 |
 | makucut-keys M0 | 已完成 | Contract v1 已冻结，可作为后续独立包的兼容基础 |
-| makucut-keys M1 | 部分完成 | 独立包骨架已在 `/Users/jacobcy/makucut-keys` 完成；wheel/sdist、配置路径和版本入口已验证，M1 剩余打包与 CI 工作未完成 |
+| makucut-keys M1 | 部分完成 | 独立包和 `uvx` 发行准备已完成；源码、wheel、sdist 和发布 dry-run 已验证，PyPI 实际发布与 CI 尚未完成 |
 | makucut-keys M2-M5 | 未开始 | manifest、apply、sinks、verify/rollback 尚未实施 |
 
 ## Dashboard 当前统计
@@ -83,15 +83,16 @@
 - Tencent Coding Plan Key 明确移出轮转范围；TokenHub MaaS Key 已纠正并同步。
 - 完成 keyrotator R0-R2 与 Contract v1 实现。
 - 建立独立 `makucut-keys` 包骨架，wheel/sdist 和临时 venv 版本入口已验证。
+- 完成独立包的 `uvx` 发行准备、发布说明、升级/回滚说明和发布 dry-run。
 - 完成 KR-100 Provider Adapter 契约，typed capability/operation 和 fake adapter 测试已落地。
-- Python 3.15 下 241 项 unittest 通过，且 `ResourceWarning` 作为错误执行。
+- Python 3.15 下 242 项 unittest 通过，且 `ResourceWarning` 作为错误执行。
 - 桌面和手机截图检查通过。
 
 ## 未完成
 
 - 其他预留 Key：1 条（Tencent Coding Plan，暂不启用）。
 - keyrotator R3-R5：KR-110 rotation service、Provider 迁移、recovery/operator surface 和发布。
-- makucut-keys M1 剩余：打包与 CI 收口；M2-M5：manifest、secure apply、sinks、verify/rollback。
+- makucut-keys M1 剩余：PyPI 实际发布与 CI 收口；M2-M5：manifest、secure apply、sinks、verify/rollback。
 - 当前机 `op` CLI 已安装，但未登录 1Password；跨机导出待用户登录后执行。
 - 费用 API Key 以外的生产密钥仍由其他运维面管理。
 
