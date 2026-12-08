@@ -63,3 +63,47 @@ class KeyAmbiguousError(KeyrotatorError):
 
 class KeyUnavailableError(KeyrotatorError):
     code = "KEY_UNAVAILABLE"
+
+
+class HandoffCodeError(KeyrotatorError):
+    code = "HANDOFF_CODE_ERROR"
+
+
+class HandoffCodeInvalidError(HandoffCodeError):
+    code = "ACCESS_CODE_INVALID"
+
+
+class HandoffCodeExpiredError(HandoffCodeError):
+    code = "ACCESS_CODE_EXPIRED"
+
+
+class HandoffCodeRevokedError(HandoffCodeError):
+    code = "ACCESS_CODE_REVOKED"
+
+
+class HandoffCodeKeyUnavailableError(HandoffCodeError):
+    code = "ACCESS_CODE_KEY_UNAVAILABLE"
+
+
+class HandoffCodeKeyUnresolvedError(HandoffCodeError):
+    code = "ACCESS_CODE_KEY_UNRESOLVED"
+
+
+class HandoffCodeNotFoundError(HandoffCodeError):
+    code = "ACCESS_CODE_NOT_FOUND"
+
+
+class HandoffManagementForbiddenError(HandoffCodeError):
+    code = "ACCESS_CODE_MANAGEMENT_FORBIDDEN"
+
+
+class HandoffCodeSinkRequiredError(HandoffCodeError):
+    code = "HANDOFF_CODE_SINK_REQUIRED"
+
+
+class HandoffCodeSinkInvalidError(HandoffCodeError):
+    code = "HANDOFF_CODE_SINK_INVALID"
+
+
+class HandoffCodeTTLInvalidError(HandoffCodeError):
+    code = "HANDOFF_CODE_TTL_INVALID"

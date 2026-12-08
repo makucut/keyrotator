@@ -17,6 +17,7 @@ from keyrotator.paths import (
     write_private_file_exclusive,
 )
 from keyrotator.cli.commands import (
+    run_access_command,
     run_agents_command,
     run_auth_command,
     run_migrate_command,
@@ -747,6 +748,8 @@ def _run_extension_command(
         return run_auth_command(argv[1:], prog=prog)
     if argv[0] == "agents":
         return run_agents_command(argv[1:], prog=prog)
+    if argv[0] == "access":
+        return run_access_command(argv[1:], prog=prog)
     if argv[0] == "migrate":
         return run_migrate_command(argv[1:], prog=prog)
     return None
