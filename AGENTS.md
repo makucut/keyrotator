@@ -1,36 +1,43 @@
 # Agent Instructions
 
 This project manages API keys that incur usage costs. It exists primarily for
-Agents and applications that need temporary access without placing plaintext
-keys in repositories, `.env` files, artifacts, logs, prompts, or transfers.
+Agents and applications that need access without persisting plaintext keys in
+repositories, `.env` files, artifacts, logs, prompts, or transfers.
 
-The target access-code behavior below is product direction. Unless the checked
-out CLI documents and implements it, treat it as implementation-dependent and
-use the current-build workflow in this file.
+The target authorization and handoff behavior below is product direction.
+Unless the checked-out CLI documents and implements it, treat those command
+forms as implementation-dependent and use the current-build workflow in this
+file.
 
 ## Product Principles
 
 - Prefer automatic Provider rotation whenever the Provider exposes a suitable
   API or CLI. Create and verify the replacement before retiring the old key.
-- Use human-managed key creation only when the Provider cannot create or retire
-  replacement keys programmatically.
-- Do not require a human to issue a new grant for every Agent interaction.
-  Generate one access code for the one concrete API key the interaction needs
-  and reuse that code until expiry or revocation.
-- An opaque access code is the primary transfer and read capability. Each code
-  is generated for exactly one concrete API key and cannot access any other key.
-  The high-entropy local bearer capability does not reveal the key name,
-  Provider, or profile to the receiver.
-- The receiver submits only the access code and receives the bound key's current
-  value. It does not need to know the key name, Provider, or profile.
-- The default access-code TTL is 8 hours. After expiry, reads must return an
-  explicit expired-code error rather than a generic missing-key response.
+- Require human-managed key creation in the Provider console only when the
+  Provider cannot create and retire replacement keys programmatically.
+- Do not require a human to approve every Agent interaction. Each Agent has a
+  fixed credential with a long-lived authorization scope. The scope may cover
+  personal keys, model or Provider keys, project keys, or all keys.
+- Require local human authentication for sensitive vault operations. Direct key
+  retrieval requires the Agent's fixed credential and permission from its
+  policy scope.
+- A key name is a selector. It identifies the key for a permitted operation but
+  does not replace Agent authentication or policy authorization.
+- A single-key handoff code is the opaque transfer capability for a concrete
+  key. An authenticated human or an Agent authorized for that key may issue it.
+  The code is bound to exactly one key and cannot access any other key.
+- The handoff recipient supplies only the code and receives that key's current
+  value. The recipient does not need the key name, Provider, or profile and
+  does not enroll a second time.
+- Handoff codes default to an 8-hour TTL and remain reusable until expiry or
+  revocation. An expired code must return an explicit expired-code error rather
+  than a generic missing-key response.
 - Direct content retrieval is supported for Agents and applications because the
   consumer often needs the value. Prefer secure `exec` when a child command can
   consume the key without exposing it to the Agent context.
-- Whoever receives an access code can read the bound key's content until expiry
-  or revocation. Treat the code as sensitive and deliver it through a secure
-  local channel.
+- A handoff code is a high-entropy local bearer capability. Whoever receives it
+  can read the bound key's content until expiry or revocation. Treat the code
+  as sensitive and deliver it through a secure local channel.
 - Local-machine compromise is out of scope for strong isolation. Do not add
   layered approval ceremonies unless they materially improve local security.
 - Never persist or print plaintext keys in repositories, `.env` files,
@@ -53,16 +60,18 @@ use the current-build workflow in this file.
    availability, so removing that dependency is a target requirement.
 2. Never directly read `.env.*`, run `security find-generic-password -w`, or
    use `cat` or `grep` on key files.
-3. Never ask the user to paste a key value or access code into chat.
+3. Never ask the user to paste a key value or handoff code into chat.
 4. If command output contains a suspected key value, stop immediately, report
    it, and follow the rotation workflow.
 
 ### Current-Build Compatibility
 
-Until the access-code flow is implemented, the current per-profile and
-per-Provider grant is the supported bridge. Once the access-code flow ships,
-use a code bound to exactly one concrete API key and follow the target behavior
-above.
+Use the current per-profile and per-Provider grant only when the checked-out CLI
+does not document the fixed Agent credential and single-key handoff interfaces.
+This grant is a temporary implementation bridge. It is not the target product
+model and must not be generalized into a human approval for every Agent
+interaction. Once the checked-out CLI documents the target interfaces, use the
+fixed Agent credential and a single-key handoff code.
 
 1. If you need a key in a current build, ask the user to run
    `makucut-keys grant --agent <agent-name> --profile <profile> --providers <provider> --ttl 2h`.
@@ -103,6 +112,8 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 - Test files must not contain real key values.
 - Automatic rotation is preferred whenever a Provider supports it. Human manual
   key creation is the fallback for Providers without an API or CLI.
-- The access-code handoff is one local capability with one expiry. Do not add a
-  multi-stage human approval chain that duplicates file permissions or bearer
-  capability semantics.
+- A handoff code grants access to exactly one concrete key. It defaults to 8
+  hours, remains reusable until expiry or revocation, and must not grant access
+  to another key.
+- Do not add a multi-stage human approval chain that duplicates file
+  permissions or bearer capability semantics.
