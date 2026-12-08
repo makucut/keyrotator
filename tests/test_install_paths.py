@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -150,6 +151,18 @@ class RuntimePathTests(unittest.TestCase):
 
 
 class PackagedResourceTests(unittest.TestCase):
+    def test_keyrotator_does_not_install_legacy_makucut_keys_entry(self) -> None:
+        metadata = tomllib.loads(
+            (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
+                encoding="utf-8"
+            )
+        )
+
+        self.assertEqual(
+            metadata["project"]["scripts"],
+            {"keyrotator": "keyrotator.cli.main:main"},
+        )
+
     def test_registry_resource_name_is_not_gitignored(self) -> None:
         self.assertEqual(
             REGISTRY_RESOURCE,

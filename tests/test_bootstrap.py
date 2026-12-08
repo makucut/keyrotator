@@ -46,8 +46,8 @@ class BootstrapTests(unittest.TestCase):
             home = Path(directory)
             bin_dir = home / ".local" / "bin"
             bin_dir.mkdir(parents=True)
-            stale = bin_dir / "makucut-keys"
-            stale.symlink_to(home / "missing-checkout" / "bin" / "makucut-keys")
+            stale = bin_dir / "keyrotator"
+            stale.symlink_to(home / "missing-checkout" / "bin" / "keyrotator")
             environment = {
                 **os.environ,
                 "HOME": str(home),
@@ -64,12 +64,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(
                 stale.resolve(),
-                (ROOT / "bin" / "makucut-keys").resolve(),
-            )
-            self.assertEqual(
-                (bin_dir / "keyrotator").resolve(),
                 (ROOT / "bin" / "keyrotator").resolve(),
             )
+            self.assertFalse((bin_dir / "makucut-keys").exists())
 
     def test_link_only_refuses_regular_file_collision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

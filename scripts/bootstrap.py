@@ -17,7 +17,7 @@ CONFIG_PATH = PROJECT_ROOT / "config" / "bootstrap.json"
 if not CONFIG_PATH.exists():
     CONFIG_PATH = PROJECT_ROOT / "config" / "bootstrap.example.json"
 
-COMMANDS = ("keyrotator", "makucut-keys")
+COMMANDS = ("keyrotator",)
 
 
 def _run(command: list[str], *, dry_run: bool) -> None:

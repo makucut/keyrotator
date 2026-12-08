@@ -32,6 +32,20 @@ Provider adapter refactoring, the rotation state machine, encrypted backup and
 trusted-machine sync upgrades, Dashboard service separation, and release
 hardening remain target work.
 
+## Command Ownership
+
+The independent `makucut-keys` Python package owns the target command and is
+intended to run through `uvx`:
+
+```bash
+uvx --from makucut-keys makucut-keys --version
+```
+
+The keyrotator wheel installs only the `keyrotator` console script. Its legacy
+deployment commands remain reachable during migration through
+`keyrotator <subcommand>`. The source checkout also keeps
+`./bin/makucut-keys` as a legacy compatibility entry.
+
 ## What Makes keyrotator Different
 
 Five capabilities that no single existing project combines:
@@ -107,8 +121,8 @@ cp rotation-registry.example.json rotation-registry.json
 # Edit both files with your providers and settings
 
 # 2. Verify the environment
-./bin/makucut-keys doctor
-./bin/makucut-keys keychain-check
+./bin/keyrotator doctor
+./bin/keyrotator keychain-check
 
 # 3. Authenticate a local human session for privileged operations
 ./bin/keyrotator auth login
@@ -117,10 +131,10 @@ cp rotation-registry.example.json rotation-registry.json
 ./bin/keyrotator inventory --json
 
 # 5. Legacy sync path
-./bin/makucut-keys sync mac-local
+./bin/keyrotator sync mac-local
 
 # 6. Open the dashboard
-./bin/makucut-keys dashboard
+./bin/keyrotator dashboard
 ```
 
 ## Agent Access
@@ -128,7 +142,7 @@ cp rotation-registry.example.json rotation-registry.json
 Install the no-secret skill into your agent (OpenCode, Claude Code, Codex, Gemini CLI, and more):
 
 ```bash
-./bin/makucut-keys install-skill
+./bin/keyrotator install-skill
 ```
 
 Agent workflow:
@@ -166,20 +180,20 @@ Sync Keychain entries between two Macs over SSH. No 1Password required.
 
 ```bash
 # Auto-sync all model API keys (registry date newer wins)
-./bin/makucut-keys sync user@other-mac
+./bin/keyrotator sync user@other-mac
 
 # Sync one provider's keys only
-./bin/makucut-keys sync user@other-mac --scope provider --key-id cloudflare-ai
+./bin/keyrotator sync user@other-mac --scope provider --key-id cloudflare-ai
 
 # Sync one profile's keys only
-./bin/makucut-keys sync user@other-mac --scope profile --profile intl
+./bin/keyrotator sync user@other-mac --scope profile --profile intl
 
 # Force direction
-./bin/makucut-keys sync user@other-mac --direction push
-./bin/makucut-keys sync user@other-mac --direction pull
+./bin/keyrotator sync user@other-mac --direction push
+./bin/keyrotator sync user@other-mac --direction pull
 
 # Preview
-./bin/makucut-keys sync user@other-mac --dry-run
+./bin/keyrotator sync user@other-mac --dry-run
 ```
 
 IAM/CLI/cert/billing credentials (`io.keyrotator.aliyun.*`, `io.keyrotator.tencent.*`, etc.) are excluded by default. Only model API keys (`io.keyrotator.makucut.*`) are synced.
@@ -189,7 +203,7 @@ The remote machine only needs macOS `security` (built-in). It does not need this
 ## Dashboard
 
 ```bash
-./bin/makucut-keys dashboard
+./bin/keyrotator dashboard
 ```
 
 Open `http://127.0.0.1:8787`. Features:

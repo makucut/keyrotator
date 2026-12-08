@@ -246,10 +246,7 @@ def _doctor_payload() -> dict[str, object]:
         resource: resource_exists(resource)
         for resource in REQUIRED_RESOURCES
     }
-    entries = {
-        "keyrotator": _entry_status("keyrotator"),
-        "makucut-keys": _entry_status("makucut-keys"),
-    }
+    entries = {"keyrotator": _entry_status("keyrotator")}
     schema = _schema_status()
     python_ok = sys.version_info >= (3, 11)
     checks = {

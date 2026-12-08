@@ -16,7 +16,6 @@ Homepage = "https://makucut.com"
 
 [project.scripts]
 keyrotator = "keyrotator.cli.main:main"
-makucut-keys = "keyrotator.cli.main:legacy_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
