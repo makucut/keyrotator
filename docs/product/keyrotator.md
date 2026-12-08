@@ -576,6 +576,26 @@ not require Agent registration.
 | `sync` | Transfer selected Keychain entries over authenticated, encrypted transport |
 | `dashboard` | Start the loopback-only local operator surface |
 
+The versioned machine contract for these surfaces is defined in
+[keyrotator contract v1](keyrotator-contract-v1.md).
+
+### Audit retention and integrity
+
+Audit events are metadata-only records stored in the local SQLite state
+database. The default retention window is 90 days. `audit tail` requires a
+human session and returns a stable JSON envelope. `audit purge` also requires a
+human session and explicit confirmation, rejects windows shorter than 90 days,
+and records its own metadata-only purge event in the same transaction.
+
+SQLite triggers reject ordinary updates and deletes against `audit_events`.
+The application's purge path is the only dedicated delete path and restores the
+no-delete trigger before committing. These controls catch accidental or
+unprivileged application writes, but they do not make the audit store
+tamper-evident or tamper-proof. A process running as the same operating-system
+user can modify the database, its schema, or its triggers. Reviewers should
+use external retention or remote evidence when independence from that local
+account is required.
+
 ### SDK contract
 
 An application SDK should expose the same product capabilities through typed

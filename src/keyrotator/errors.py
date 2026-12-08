@@ -123,3 +123,27 @@ class HandoffCodeSinkInvalidError(HandoffCodeError):
 
 class HandoffCodeTTLInvalidError(HandoffCodeError):
     code = "HANDOFF_CODE_TTL_INVALID"
+
+
+class MetadataValidationError(MigrationInputError):
+    code = "AUDIT_METADATA_INVALID"
+
+
+class AuditError(KeyrotatorError):
+    code = "AUDIT_ERROR"
+
+
+class AuditLimitInvalidError(AuditError):
+    code = "AUDIT_LIMIT_INVALID"
+
+
+class AuditRetentionInvalidError(AuditError):
+    code = "AUDIT_RETENTION_INVALID"
+
+
+class AuditConfirmationRequiredError(AuditError):
+    code = "AUDIT_CONFIRMATION_REQUIRED"
+
+
+class AuditMetadataUnsafeError(AuditError):
+    code = "AUDIT_METADATA_UNSAFE"

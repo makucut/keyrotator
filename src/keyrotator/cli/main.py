@@ -124,6 +124,14 @@ def _run(prog: str, argv: list[str] | None) -> int:
     if (
         prog == "keyrotator"
         and arguments
+        and arguments[0] == "audit"
+    ):
+        from keyrotator.cli.commands.audit import run_audit_command
+
+        return run_audit_command(arguments[1:], prog=prog)
+    if (
+        prog == "keyrotator"
+        and arguments
         and arguments[0] == "exec"
         and not _requests_legacy_exec(arguments[1:])
     ):
