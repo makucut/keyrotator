@@ -1,5 +1,31 @@
-"""Local human authentication and short-lived session support."""
+"""Local human authentication and fixed Agent credential support."""
 
+from .agents import (
+    AgentError,
+    AgentNameInvalidError,
+    AgentService,
+    AuthenticatedAgent,
+    IssuedAgentCredential,
+)
+from .credentials import (
+    AGENT_CREDENTIAL_ENV,
+    AgentCredentialError,
+    AgentCredentialInvalidError,
+    AgentCredentialRequiredError,
+    AgentCredentialRevokedError,
+    CredentialSinkError,
+    CredentialSinkRequiredError,
+    GeneratedAgentCredential,
+    ParsedAgentCredential,
+    ScopeFieldForbiddenError,
+    generate_agent_credential,
+    parse_agent_credential,
+    read_agent_credential,
+    reject_scope_request_fields,
+    validate_credential_output_fd,
+    verify_agent_credential,
+    write_agent_credential_fd,
+)
 from .human import (
     HumanAuthenticationResult,
     HumanAuthUnsupportedError,
@@ -22,7 +48,19 @@ from .session import (
 
 __all__ = [
     "HUMAN_SESSION_TOKEN_ENV",
+    "AGENT_CREDENTIAL_ENV",
+    "AgentCredentialError",
+    "AgentCredentialInvalidError",
+    "AgentCredentialRequiredError",
+    "AgentCredentialRevokedError",
+    "AgentError",
+    "AgentNameInvalidError",
+    "AgentService",
+    "AuthenticatedAgent",
+    "CredentialSinkError",
+    "CredentialSinkRequiredError",
     "CreatedHumanSession",
+    "GeneratedAgentCredential",
     "HumanAuthenticationResult",
     "HumanAuthUnsupportedError",
     "HumanAuthenticator",
@@ -32,8 +70,18 @@ __all__ = [
     "HumanSessionInvalidError",
     "HumanSessionRequiredError",
     "HumanSessionRevokedError",
+    "IssuedAgentCredential",
     "MacLocalAuthenticationAuthenticator",
+    "ParsedAgentCredential",
+    "ScopeFieldForbiddenError",
     "SessionManager",
     "authorize_human_or_legacy_tty",
+    "generate_agent_credential",
+    "parse_agent_credential",
+    "read_agent_credential",
+    "reject_scope_request_fields",
     "require_human_session",
+    "validate_credential_output_fd",
+    "verify_agent_credential",
+    "write_agent_credential_fd",
 ]

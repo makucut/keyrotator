@@ -16,7 +16,11 @@ from keyrotator.paths import (
     runtime_paths,
     write_private_file_exclusive,
 )
-from keyrotator.cli.commands import run_auth_command, run_migrate_command
+from keyrotator.cli.commands import (
+    run_agents_command,
+    run_auth_command,
+    run_migrate_command,
+)
 from keyrotator.resources import (
     REGISTRY_RESOURCE,
     REQUIRED_RESOURCES,
@@ -734,6 +738,8 @@ def _run_extension_command(
         return _cmd_init(argv[1:], prog)
     if argv[0] == "auth":
         return run_auth_command(argv[1:], prog=prog)
+    if argv[0] == "agents":
+        return run_agents_command(argv[1:], prog=prog)
     if argv[0] == "migrate":
         return run_migrate_command(argv[1:], prog=prog)
     return None
