@@ -165,50 +165,67 @@ class StreamingExecTests(unittest.TestCase):
 
     def test_secret_split_across_stdout_and_stderr_is_suppressed(self) -> None:
         secret = "synthetic-cross-stream-secret"
-        midpoint = len(secret) // 2
-        halves = (secret[:midpoint], secret[midpoint:])
+        raw = secret.encode("utf-8")
+        mixed_percent = "".join(
+            f"%{byte:02X}" if index % 2 else f"%{byte:02x}"
+            for index, byte in enumerate(raw)
+        ).encode("ascii")
+        forms = (
+            ("exact", raw),
+            ("base64", base64.b64encode(raw)),
+            ("mixed-percent", mixed_percent),
+        )
         for first_stream, second_stream in (
             ("stdout", "stderr"),
             ("stderr", "stdout"),
         ):
-            with self.subTest(
-                first_stream=first_stream,
-                second_stream=second_stream,
-            ):
-                stdout = io.BytesIO()
-                stderr = io.BytesIO()
-                executor = StreamingExecutor(
-                    stdout=stdout,
-                    stderr=stderr,
-                )
-                child = (
-                    "import sys,time;"
-                    f"sys.{first_stream}.write({halves[0]!r});"
-                    f"sys.{first_stream}.flush();"
-                    "time.sleep(0.05);"
-                    f"sys.{second_stream}.write({halves[1] + chr(10) + 'TAIL'!r});"
-                    f"sys.{second_stream}.flush()"
-                )
+            for form_name, pattern in forms:
+                midpoint = len(pattern) // 2
+                halves = (pattern[:midpoint], pattern[midpoint:])
+                trailing = b"\nTAIL"
+                with self.subTest(
+                    first_stream=first_stream,
+                    second_stream=second_stream,
+                    form=form_name,
+                ):
+                    stdout = io.BytesIO()
+                    stderr = io.BytesIO()
+                    executor = StreamingExecutor(
+                        stdout=stdout,
+                        stderr=stderr,
+                    )
+                    child = (
+                        "import sys,time;"
+                        f"sys.{first_stream}.buffer.write({halves[0]!r});"
+                        f"sys.{first_stream}.buffer.flush();"
+                        "time.sleep(0.05);"
+                        f"sys.{second_stream}.buffer.write("
+                        f"{halves[1] + trailing!r});"
+                        f"sys.{second_stream}.buffer.flush()"
+                    )
 
-                result = executor.run(
-                    (sys.executable, "-c", child),
-                    environment={"PATH": os.environ.get("PATH", "")},
-                    secrets=(secret,),
-                )
+                    result = executor.run(
+                        (sys.executable, "-c", child),
+                        environment={"PATH": os.environ.get("PATH", "")},
+                        secrets=(secret,),
+                    )
 
-                self.assertEqual(result, 126)
-                self.assertTrue(result.leak_detected)
-                self.assertTrue(result.cross_stream)
-                self.assertEqual(
-                    result.suppressed_streams,
-                    ("stdout", "stderr"),
-                )
-                output = stdout.getvalue() + stderr.getvalue()
-                self.assertNotIn(halves[0].encode("utf-8"), output)
-                self.assertNotIn(halves[1].encode("utf-8"), output)
-                self.assertNotIn(secret.encode("utf-8"), output)
+                    self.assertEqual(result, 126)
+                    self.assertTrue(result.leak_detected)
+                    self.assertTrue(result.cross_stream)
+                    self.assertEqual(
+                        result.suppressed_streams,
+                        ("stdout", "stderr"),
+                    )
+                    output = stdout.getvalue() + stderr.getvalue()
+                    self.assertNotIn(halves[0], output)
+                    self.assertNotIn(halves[1], output)
+                    self.assertNotIn(raw, output)
+                    self.assertNotIn(pattern, output)
 
-    def test_global_queue_releases_safe_prefix_to_original_streams(self) -> None:
+    def test_cross_stream_tails_release_safe_prefix_to_original_streams(
+        self,
+    ) -> None:
         secret = "shared-queue-secret"
         midpoint = len(secret) // 2
         leak_filter = SharedStreamLeakFilter((secret,))
@@ -232,6 +249,17 @@ class StreamingExecTests(unittest.TestCase):
         self.assertEqual(
             leak_filter.suppressed_streams,
             ("stdout", "stderr"),
+        )
+
+    def test_cross_stream_tails_remain_bounded(self) -> None:
+        secret = "bounded-cross-stream-secret"
+        leak_filter = SharedStreamLeakFilter((secret,))
+        leak_filter.feed("stdout", b"O" * 10000)
+        self.assertLessEqual(len(leak_filter.pending), leak_filter.carry_size)
+        leak_filter.feed("stderr", b"E" * 10000)
+        self.assertLessEqual(
+            len(leak_filter.pending),
+            leak_filter.carry_size * 2,
         )
 
     def test_background_descendant_cannot_hold_pipes_open(self) -> None:

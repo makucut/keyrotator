@@ -307,6 +307,76 @@ class DirectExecTests(AccessTestBase):
                     "OUTPUT_SUPPRESSED",
                 )
 
+    def test_cross_stream_secret_order_is_suppressed_in_both_directions(
+        self,
+    ) -> None:
+        secret = "service-cross-stream-secret"
+        raw = secret.encode("utf-8")
+        mixed_percent = "".join(
+            f"%{byte:02X}" if index % 2 else f"%{byte:02x}"
+            for index, byte in enumerate(raw)
+        ).encode("ascii")
+        cases = (
+            ("stdout", "stderr", raw),
+            ("stderr", "stdout", mixed_percent),
+        )
+        for first_stream, second_stream, pattern in cases:
+            with self.subTest(
+                first_stream=first_stream,
+                second_stream=second_stream,
+            ):
+                self.store.values[
+                    "io.keyrotator.key.alpha-id"
+                ] = secret
+                midpoint = len(pattern) // 2
+                trailing = b"\nTAIL"
+                child = (
+                    "import sys,time;"
+                    f"sys.{first_stream}.buffer.write("
+                    f"{pattern[:midpoint]!r});"
+                    f"sys.{first_stream}.buffer.flush();"
+                    "time.sleep(0.02);"
+                    f"sys.{second_stream}.buffer.write("
+                    f"{pattern[midpoint:] + trailing!r});"
+                    f"sys.{second_stream}.buffer.flush()"
+                )
+                code, stdout, stderr = self.invoke(
+                    [
+                        "--key",
+                        "alpha-key",
+                        "--",
+                        sys.executable,
+                        "-c",
+                        child,
+                    ],
+                    environment={
+                        AGENT_CREDENTIAL_ENV: self.issued.credential
+                    },
+                )
+
+                output = stdout + stderr
+                self.assertEqual(code, 126)
+                self.assertNotIn(secret, output)
+                self.assertNotIn(
+                    pattern[:midpoint].decode("utf-8", "ignore"),
+                    output,
+                )
+                self.assertNotIn(
+                    pattern[midpoint:].decode("utf-8", "ignore"),
+                    output,
+                )
+                self.assertIn("output suppressed", stderr)
+                event = next(
+                    row
+                    for row in reversed(self.audit_rows())
+                    if row["action"] == "access.exec"
+                )
+                self.assertTrue(event["metadata"]["output_suppressed"])
+                self.assertEqual(
+                    event["reason_code"],
+                    "OUTPUT_SUPPRESSED",
+                )
+
     def test_legacy_grant_exec_forms_still_route_to_compatibility_path(
         self,
     ) -> None:

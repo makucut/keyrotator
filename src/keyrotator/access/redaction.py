@@ -17,12 +17,6 @@ class ReleasedSegment:
     data: bytes
 
 
-@dataclass
-class _PendingSegment:
-    stream: str
-    data: bytes
-
-
 def encoded_secret_forms(secret: str) -> tuple[bytes, ...]:
     raw = secret.encode("utf-8")
     standard_base64 = base64.b64encode(raw)
@@ -120,19 +114,22 @@ class SecretPatternSet:
 
 
 class SharedStreamLeakFilter:
-    """Scan one globally ordered pending queue for stdout and stderr.
+    """Maintain one bounded tail per stream and scan both join orientations.
 
-    The queue retains at least ``max_pattern_length - 1`` combined bytes when
-    enough data exists, then releases only the safe prefix back to each
-    original stream. Chunks from different streams are concatenated in the
-    order selector events are observed. This can reject benign bytes that
-    happen to form a secret across adjacent events, but prevents a secret from
-    escaping by splitting it between streams.
+    Each stream retains its most recent ``max_pattern_length - 1`` bytes.
+    Before releasing any overflow, the filter checks each stream independently
+    and checks both ``stdout_tail + stderr_tail`` and
+    ``stderr_tail + stdout_tail``. This intentionally trades false positives
+    from unrelated cross-stream bytes for deterministic reverse-order
+    protection without depending on selector event order.
     """
 
     def __init__(self, secrets: tuple[str, ...]) -> None:
         self._pattern_set = SecretPatternSet.from_secrets(secrets)
-        self._pending: list[_PendingSegment] = []
+        self._tails = {
+            "stdout": b"",
+            "stderr": b"",
+        }
         self._detected = False
         self._cross_stream = False
 
@@ -151,65 +148,100 @@ class SharedStreamLeakFilter:
         return ("stdout", "stderr")
 
     @property
+    def carry_size(self) -> int:
+        return self._pattern_set.carry_size
+
+    @property
     def pending(self) -> bytes:
-        return b"".join(segment.data for segment in self._pending)
-
-    def _consume_prefix(
-        self,
-        length: int,
-    ) -> tuple[ReleasedSegment, ...]:
-        if length <= 0:
-            return ()
-        released: list[ReleasedSegment] = []
-        remaining = length
-        pending: list[_PendingSegment] = []
-        for segment in self._pending:
-            if remaining >= len(segment.data):
-                released.append(
-                    ReleasedSegment(segment.stream, segment.data)
-                )
-                remaining -= len(segment.data)
-                continue
-            if remaining > 0:
-                released.append(
-                    ReleasedSegment(
-                        segment.stream,
-                        segment.data[:remaining],
-                    )
-                )
-                pending.append(
-                    _PendingSegment(
-                        segment.stream,
-                        segment.data[remaining:],
-                    )
-                )
-                remaining = 0
-                continue
-            pending.append(segment)
-        self._pending = [segment for segment in pending if segment.data]
-        return tuple(released)
-
-    def _origins_for_range(self, start: int, end: int) -> set[str]:
-        origins: set[str] = set()
-        offset = 0
-        for segment in self._pending:
-            segment_end = offset + len(segment.data)
-            if start < segment_end and end > offset:
-                origins.add(segment.stream)
-            offset = segment_end
-        return origins
+        return self._tails["stdout"] + self._tails["stderr"]
 
     def _check_match(self) -> tuple[ReleasedSegment, ...] | None:
-        combined = self.pending
-        match = self._pattern_set.first_match(combined)
-        if match is None:
+        stdout_tail = self._tails["stdout"]
+        stderr_tail = self._tails["stderr"]
+        stdout_match = self._pattern_set.first_match(stdout_tail)
+        stderr_match = self._pattern_set.first_match(stderr_tail)
+        forward_cross_match = (
+            self._pattern_set.first_match(
+                stdout_tail + stderr_tail
+            )
+            if stdout_tail and stderr_tail
+            else None
+        )
+        reverse_cross_match = (
+            self._pattern_set.first_match(
+                stderr_tail + stdout_tail
+            )
+            if stdout_tail and stderr_tail
+            else None
+        )
+        if not any(
+            (
+                stdout_match,
+                stderr_match,
+                forward_cross_match,
+                reverse_cross_match,
+            )
+        ):
             return None
-        origins = self._origins_for_range(match.start, match.end)
-        released = self._consume_prefix(match.start)
-        self._cross_stream = len(origins) > 1
+        released: list[ReleasedSegment] = []
+        stdout_safe = 0
+        stderr_safe = 0
+        if forward_cross_match is not None or reverse_cross_match is not None:
+            if (
+                forward_cross_match is not None
+                and reverse_cross_match is None
+                and forward_cross_match.start < len(stdout_tail)
+            ):
+                stdout_safe = forward_cross_match.start
+            if (
+                reverse_cross_match is not None
+                and forward_cross_match is None
+                and reverse_cross_match.start < len(stderr_tail)
+            ):
+                stderr_safe = reverse_cross_match.start
+        else:
+            if stdout_match is not None:
+                stdout_safe = stdout_match.start
+            if stderr_match is not None:
+                stderr_safe = stderr_match.start
+
+        if stdout_safe > 0:
+            released.append(
+                ReleasedSegment(
+                    "stdout",
+                    stdout_tail[:stdout_safe],
+                )
+            )
+        if stderr_safe > 0:
+            released.append(
+                ReleasedSegment(
+                    "stderr",
+                    stderr_tail[:stderr_safe],
+                )
+            )
         self._detected = True
-        self._pending.clear()
-        return released
+        self._cross_stream = (
+            forward_cross_match is not None
+            or reverse_cross_match is not None
+        )
+        self._tails["stdout"] = b""
+        self._tails["stderr"] = b""
+        return tuple(released)
+
+    def _release_overflow(
+        self,
+        stream: str,
+    ) -> tuple[ReleasedSegment, ...]:
+        tail = self._tails[stream]
+        release_length = max(
+            0,
+            len(tail) - self._pattern_set.carry_size,
+        )
+        if release_length <= 0:
+            return ()
+        released = ReleasedSegment(stream, tail[:release_length])
+        self._tails[stream] = tail[release_length:]
+        return (released,)
 
     def feed(
         self,
@@ -218,22 +250,14 @@ class SharedStreamLeakFilter:
     ) -> tuple[ReleasedSegment, ...]:
         if self._detected or not data:
             return ()
-        if self._pending and self._pending[-1].stream == stream:
-            self._pending[-1].data += data
-        else:
-            self._pending.append(_PendingSegment(stream, data))
+        self._tails[stream] += data
         detected_release = self._check_match()
         if detected_release is not None:
             return detected_release
-
-        combined_length = sum(
-            len(segment.data) for segment in self._pending
-        )
-        release_length = max(
-            0,
-            combined_length - self._pattern_set.carry_size,
-        )
-        return self._consume_prefix(release_length)
+        released: list[ReleasedSegment] = []
+        released.extend(self._release_overflow("stdout"))
+        released.extend(self._release_overflow("stderr"))
+        return tuple(released)
 
     def finish_all(self) -> tuple[ReleasedSegment, ...]:
         if self._detected:
@@ -242,14 +266,17 @@ class SharedStreamLeakFilter:
         if detected_release is not None:
             return detected_release
         released = tuple(
-            ReleasedSegment(segment.stream, segment.data)
-            for segment in self._pending
+            ReleasedSegment(stream, tail)
+            for stream, tail in self._tails.items()
+            if tail
         )
-        self._pending.clear()
+        self._tails["stdout"] = b""
+        self._tails["stderr"] = b""
         return released
 
     def discard(self) -> None:
-        self._pending.clear()
+        self._tails["stdout"] = b""
+        self._tails["stderr"] = b""
 
     def __repr__(self) -> str:
         return (
