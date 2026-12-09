@@ -907,6 +907,46 @@ class LocalOperatorService:
             "secret_values": "never_returned",
         }
 
+    def list_agent_handoff_codes(
+        self,
+        token: str | None,
+        *,
+        agent_name: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(agent_name, str) or not agent_name.strip():
+            raise OperatorInputInvalidError("agent handoff input is invalid")
+        clean_name = agent_name.strip()
+        agents = {
+            agent["name"]: agent for agent in self.group_service.list_agents()
+        }
+        agent = agents.get(clean_name)
+        if agent is None:
+            raise OperatorInputInvalidError("the selected agent does not exist")
+        agent_id = str(agent["agent_id"])
+        records = []
+        for record in HandoffCodeRepository(self.database_path).list():
+            metadata = record.metadata(now=self.now())
+            issuer = metadata.get("issuer")
+            if (
+                not isinstance(issuer, dict)
+                or issuer.get("type") != "agent"
+                or issuer.get("id") != agent_id
+            ):
+                continue
+            item = dict(metadata)
+            item["description"] = record.description
+            records.append(item)
+        return {
+            "ok": True,
+            "agent": {
+                "agent_id": agent_id,
+                "name": clean_name,
+            },
+            "handoff_codes": records[:100],
+            "code_values": "never_returned",
+        }
+
     @staticmethod
     def _rotation_reason(
         *,

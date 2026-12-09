@@ -6,7 +6,7 @@ Last updated: 2026-12-09
 
 - Released version: `0.3.0`
 - Branch: `main`
-- Test baseline: 190 tests
+- Test baseline: 191 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.3.0`
@@ -30,7 +30,8 @@ Last updated: 2026-12-09
 - `0.4.0` candidate additions: stable operator address, write-only Keychain
   setup for the OpenRouter management key, named cross-Provider key groups,
   fixed-Agent group authorization, short-lived receive-code enrollment, and
-  key metadata editing from the operator page.
+  key metadata editing and metadata-only Agent handoff-record views from the
+  operator page.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.

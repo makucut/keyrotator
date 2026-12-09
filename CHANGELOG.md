@@ -59,6 +59,9 @@ Before a release:
   credential to a dedicated descriptor without showing it in terminal output.
 - Operator-page editing of key names, labels, and local environment-variable
   bindings without reading or replacing key values.
+- A registered-Agent button and endpoint for viewing that Agent's handoff-code
+  records. Responses include only descriptions, bound keys, issuer metadata,
+  state, and timing; handoff-code values remain shown only at creation.
 - Group deletion revokes policies scoped to that group; membership changes take
   effect on the next Agent request.
 
@@ -72,6 +75,8 @@ Before a release:
   remain outside SQLite, audit records, argv, and logs.
 - Agent receive codes are stored only as hashes, expire by default after ten
   minutes, and cannot be reused after redemption.
+- Handoff-code plaintext remains unavailable after the creation response; Agent
+  record views expose metadata only.
 
 ## [0.3.0] - 2026-12-09
 

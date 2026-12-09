@@ -28,7 +28,8 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
 管理 Key、跨 Provider 的命名 Key 组、短时接收码，以及 Key 名称/备注/环境变量
-编辑。OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
+编辑，还可以查看某个 Agent 签发的交接码记录。记录不包含交接码明文。
+OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 
 `0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
@@ -240,7 +241,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 190 tests。剩余工作和顺序见
+当前基线为 191 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

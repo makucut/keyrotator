@@ -435,6 +435,9 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/agents/authorize/clear":
             self._clear_agent_authorization(service, token, payload)
             return
+        if path == "/api/agents/handoffs":
+            self._list_agent_handoffs(service, token, payload)
+            return
         self._send_json(
             {
                 "ok": False,
@@ -898,6 +901,29 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         except Exception:
             self._send_error(
                 RuntimeError("agent authorization clear failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _list_agent_handoffs(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.list_agent_handoff_codes(
+                    token,
+                    agent_name=payload.get("agent_name"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent handoff lookup failed"),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return

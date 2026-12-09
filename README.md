@@ -36,8 +36,9 @@ Version `0.3.0` implements:
 The unreleased `0.4.0` source candidate adds the stable operator address, a
 write-only OpenRouter management-key form, and named cross-Provider key groups
 that can be granted to a fixed Agent through a short-lived receive code. The
-page can also edit key names, labels, and local environment bindings. OpenRouter
-rotation remains an explicit on-demand action; there is no background scheduler.
+page can also edit key names, labels, and local environment bindings, and view
+an Agent's handoff-code records without returning plaintext. OpenRouter rotation
+remains an explicit on-demand action; there is no background scheduler.
 
 `0.3.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
 adapter and has passed a zero-cost live rotation check. Additional Providers
@@ -276,7 +277,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 190 tests. See
+The current baseline is 191 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 
