@@ -71,7 +71,8 @@ def _add_policy_options(
         action="append",
         default=[],
         help=(
-            "comma-separated actions: inventory,get,exec,handoff_issue"
+            "comma-separated actions: inventory,get,exec,handoff_issue,"
+            "rotation_plan,rotation_apply"
         ),
     )
     if allow_clear:

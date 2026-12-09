@@ -72,7 +72,14 @@ class Authorizer:
         key_id: str,
     ) -> tuple[str, ...]:
         if identity.principal_type == "human":
-            return ("inventory", "get", "exec", "handoff_issue")
+            return (
+                "inventory",
+                "get",
+                "exec",
+                "handoff_issue",
+                "rotation_plan",
+                "rotation_apply",
+            )
         if identity.principal_type != "agent" or identity.agent_id is None:
             return ()
         return self.policy_evaluator.allowed_actions(

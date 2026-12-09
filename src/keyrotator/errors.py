@@ -147,3 +147,47 @@ class AuditConfirmationRequiredError(AuditError):
 
 class AuditMetadataUnsafeError(AuditError):
     code = "AUDIT_METADATA_UNSAFE"
+
+
+class ProfileUnsupportedError(KeyrotatorError):
+    code = "PROFILE_UNSUPPORTED"
+
+
+class ProfileMismatchError(KeyrotatorError):
+    code = "PROFILE_MISMATCH"
+
+
+class KeyAccessDeniedError(KeyrotatorError):
+    code = "KEY_ACCESS_DENIED"
+
+
+class BackendUnavailableError(KeyrotatorError):
+    code = "BACKEND_UNAVAILABLE"
+
+
+class BackendFailedError(KeyrotatorError):
+    code = "BACKEND_FAILED"
+
+
+class ManualActionRequiredError(KeyrotatorError):
+    code = "MANUAL_ACTION_REQUIRED"
+
+
+class StalePlanError(KeyrotatorError):
+    code = "STALE_PLAN"
+
+
+class IdempotencyConflictError(KeyrotatorError):
+    code = "IDEMPOTENCY_CONFLICT"
+
+
+class IdempotencyInputInvalidError(KeyrotatorError):
+    code = "IDEMPOTENCY_INPUT_INVALID"
+
+
+class RotationFailedError(KeyrotatorError):
+    code = "ROTATION_FAILED"
+
+
+class RotationVerifyFailedError(KeyrotatorError):
+    code = "ROTATION_VERIFY_FAILED"

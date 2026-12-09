@@ -53,22 +53,33 @@ class SchemaMigrationTests(unittest.TestCase):
             grants_path_value=grants or self.root / "missing-grants.json",
         )
 
-    def test_empty_database_gets_all_v1_tables_and_checksum(self) -> None:
+    def test_empty_database_gets_all_tables_and_checksums(self) -> None:
         result = self.service().apply()
 
-        self.assertEqual(result.applied_versions, (1,))
+        self.assertEqual(
+            result.applied_versions,
+            tuple(migration.version for migration in MIGRATIONS),
+        )
         self.assertTrue(self.database.is_file())
         self.assertEqual(set(table_names(self.database)), set(REQUIRED_TABLES))
         with database_connection(self.database, read_only=True) as connection:
             user_version = connection.execute(
                 "PRAGMA user_version"
             ).fetchone()[0]
-            migration = connection.execute(
-                "SELECT version, checksum FROM schema_migrations"
-            ).fetchone()
+            migrations = connection.execute(
+                "SELECT version, checksum FROM schema_migrations ORDER BY version"
+            ).fetchall()
         self.assertEqual(user_version, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(migration["version"], 1)
-        self.assertEqual(migration["checksum"], MIGRATIONS[0].checksum)
+        self.assertEqual(
+            [
+                (row["version"], row["checksum"])
+                for row in migrations
+            ],
+            [
+                (migration.version, migration.checksum)
+                for migration in MIGRATIONS
+            ],
+        )
 
     def test_repeated_apply_is_idempotent(self) -> None:
         service = self.service()
@@ -90,7 +101,10 @@ class SchemaMigrationTests(unittest.TestCase):
         self.assertFalse(second.changed)
         self.assertEqual(counts["keys"], 1)
         self.assertEqual(counts["key_bindings"], 1)
-        self.assertEqual(counts["schema_migrations"], 1)
+        self.assertEqual(
+            counts["schema_migrations"],
+            len(MIGRATIONS),
+        )
         self.assertEqual(counts["legacy_grants"], 0)
         self.assertIsNone(second.backup_path)
 

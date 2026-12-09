@@ -40,8 +40,10 @@ ROUTED_COMMANDS = {
     "agents": ("keyrotator.cli.commands.agents", "run_agents_command"),
     "audit": ("keyrotator.cli.commands.audit", "run_audit_command"),
     "auth": ("keyrotator.cli.commands.auth", "run_auth_command"),
+    "contract": ("keyrotator.cli.commands.contract", "run_contract_command"),
     "get": ("keyrotator.cli.commands.get", "run_get_command"),
     "migrate": ("keyrotator.cli.commands.migrate", "run_migrate_command"),
+    "rotate": ("keyrotator.cli.commands.rotate", "run_rotation_command"),
 }
 KEY_COMMANDS = {"inventory", "which"}
 HELP_TEXT = """usage: keyrotator [--version] COMMAND ...
@@ -51,9 +53,11 @@ Generic local key access and audit commands:
   agents      register and manage fixed agent credentials and scopes
   audit       inspect metadata-only access events
   auth        create and verify local human sessions
+  contract    discover additive contract profiles
   get         return one authorized key value to an approved consumer
   inventory   list keys authorized for the caller
   migrate     inspect and initialize the keyrotator database
+  rotate      create and apply provider-agnostic rotation plans
   which       resolve one authorized key selector
   exec        inject one authorized key into a child command
 """

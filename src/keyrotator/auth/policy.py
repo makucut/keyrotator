@@ -12,7 +12,14 @@ from keyrotator.state.agents import (
 
 
 SCOPE_TYPES = ("personal", "provider", "project", "all")
-ALLOWED_ACTIONS = ("inventory", "get", "exec", "handoff_issue")
+ALLOWED_ACTIONS = (
+    "inventory",
+    "get",
+    "exec",
+    "handoff_issue",
+    "rotation_plan",
+    "rotation_apply",
+)
 DEFAULT_DENY = True
 
 

@@ -14,7 +14,14 @@ INITIAL_MIGRATION: Migration = import_module(
     ".migrations.001_initial",
     package=__package__,
 ).INITIAL_MIGRATION
-MIGRATIONS: tuple[Migration, ...] = (INITIAL_MIGRATION,)
+GENERIC_ROTATION_MIGRATION: Migration = import_module(
+    ".migrations.002_generic_rotation",
+    package=__package__,
+).INITIAL_MIGRATION
+MIGRATIONS: tuple[Migration, ...] = (
+    INITIAL_MIGRATION,
+    GENERIC_ROTATION_MIGRATION,
+)
 CURRENT_SCHEMA_VERSION = max(migration.version for migration in MIGRATIONS)
 REQUIRED_TABLES = (
     "schema_migrations",
@@ -26,6 +33,8 @@ REQUIRED_TABLES = (
     "human_sessions",
     "handoff_codes",
     "rotation_versions",
+    "rotation_plans",
+    "rotation_idempotency",
     "audit_events",
     "sync_targets",
     "legacy_grants",
