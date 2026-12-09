@@ -11,7 +11,8 @@ Last updated: 2026-12-09
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Test baseline: 158 tests
-- Release state: source synchronized to `origin/main`; package not published
+- Release state: source synchronized to `origin/main`; GitHub release `v0.2.1`;
+  PyPI publication pending
 
 ## Workstreams
 

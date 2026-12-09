@@ -16,7 +16,7 @@ history remains in Git and Agent Ops.
 
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
-| KI-03 | Public `uvx` source is not published | README records local wheel/sdist only; no PyPI or reviewed Git tag is available | Pin a reviewed Git tag or approve a package publication channel |
+| KI-03 | PyPI publication is pending | GitHub tag/release `v0.2.1` exists and GitHub-source `uvx` passes; PyPI has no `keyrotator` project yet | Complete the PyPI upload with a user-supplied publish token, then verify `keyrotator==0.2.1` |
 | KI-04 | Real Provider rotation is not implemented | Generic profile supports synthetic backends only | Design each Provider adapter with fake transport and explicit rollback |
 | KI-05 | Recovery, trusted-machine sync, and operator surface are not implemented | Product spec describes target behavior; no implementation is claimed | Reconfirm scope before implementation |
 ## P2

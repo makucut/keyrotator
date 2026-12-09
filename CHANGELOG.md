@@ -4,9 +4,13 @@ All notable changes to keyrotator are recorded here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
 versioning as defined below.
 
-This repository does not currently have a published package tag. Entries
-describe source baselines, not a promise that a wheel or sdist is available
-from a public index.
+This repository has a reviewed source tag but no public PyPI package release
+yet. Entries describe the tagged source baselines and are not a promise that a
+wheel or sdist is available from a public index.
+
+The reviewed `v0.2.1` source release is published at
+[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.2.1).
+PyPI publication is pending a user-supplied publish token.
 
 ## Versioning Policy
 

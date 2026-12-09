@@ -11,6 +11,7 @@ Last updated: 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: not performed
 - Remote handoff state: synchronized with `origin/main`
+- Reviewed source release: GitHub tag/release `v0.2.1`
 
 ## Implemented
 
