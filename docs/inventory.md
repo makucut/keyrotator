@@ -13,7 +13,7 @@ not enumerate secret values or consumer deployment targets.
 | Agent credential records | keyrotator | Salt and verifier metadata only |
 | Handoff code records | keyrotator | Hash and one-key binding metadata |
 | Audit events | keyrotator | Metadata-only, append-only |
-| Rotation plan/apply records | keyrotator | Synthetic backend only in 0.2.1 |
+| Rotation plan/apply records | keyrotator | Synthetic test backend plus OpenRouter adapter in the 0.3.0 source candidate |
 | `makucut-keys` console entry | makucut-keys | Independent package |
 | Makucut manifests and sinks | makucut-keys | Never imported by keyrotator |
 

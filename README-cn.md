@@ -10,7 +10,7 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 当前状态
 
-`0.2.1` 已实现：
+`0.3.0` release candidate 已实现：
 
 - metadata-only `inventory` 和 `which`
 - 敏感操作所需的本地人工认证
@@ -21,9 +21,11 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - SQLite schema migration 和通用 rotation plan 状态
 - `contract describe --profile generic-integration.v1 --json`
 - provider-agnostic `rotate plan` 和 `rotate apply`
+- OpenRouter Management API adapter 和 Keychain replacement 存储
+- 本地 active version 提交后清理旧 OpenRouter Key
 
-真实 Provider adapter 尚未实现；当前 rotation backend 只有 synthetic
-fixture。
+当前公开版本仍是 `0.2.1`。OpenRouter 是 `0.3.0` source candidate 的第一个
+真实 Provider adapter；更多 Provider 和 live-account 发布验签仍属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -145,11 +147,14 @@ keyrotator contract describe \
 
 创建 metadata-only rotation plan：
 
+通过受保护的 launcher 或已配置的环境注入提供
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY`。
+
 ```bash
 keyrotator rotate plan \
   --profile generic-integration.v1 \
-  --key <key-selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --json
 ```
@@ -159,18 +164,27 @@ Apply 必须使用 plan digest 和受保护的 idempotency 输入：
 ```bash
 keyrotator rotate apply \
   --profile generic-integration.v1 \
-  --key <key-selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --plan-digest <plan-digest> \
   --idempotency-fd <idempotency-fd> \
   --json
 ```
 
+Management Key 只从 `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` 读取，不能出现在
+argv、日志、Git、任务记录或命令输出中。adapter 先验证 replacement，再写入
+Keychain、提交新 active version，最后删除旧 Provider Key。详见
+[docs/providers/openrouter.md](docs/providers/openrouter.md)。
+
+`generic-fixture` 只用于契约测试，不执行网络请求，不是生产 Provider backend。
+
 ## 安全规则
 
 - 不在 argv、聊天、Git、日志、任务记录、fixture、测试或输出中保存明文
   Key、Agent credential、handoff code、session token 或私钥。
+- OpenRouter management credential 只通过其文档化环境输入提供，禁止拼进
+  命令行或写入文件。
 - 日常开发和测试不读取 `.env.*`、Keychain value、Provider 控制台或生产
   凭据存储。
 - 测试只使用 synthetic fixture 和 fake transport。
@@ -196,7 +210,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 158 tests。剩余工作和顺序见
+当前基线为 166 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

@@ -1,5 +1,8 @@
 # Deployment And Launch
 
+The latest published version is `0.2.1`. The `0.3.0` source candidate adds
+OpenRouter rotation and has no release tag or package publication.
+
 ## Runtime Requirements
 
 - Python 3.11 or newer when invoking a source checkout.

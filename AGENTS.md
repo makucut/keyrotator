@@ -5,9 +5,10 @@ Agent credentials, stored policy scopes, exact key selectors, single-key
 handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
 installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
 
-The current package version is `0.2.1`. The version in `pyproject.toml` and
-`src/keyrotator/__init__.py` must agree. The reviewed `0.2.1` release is
-published on PyPI and GitHub.
+The current source candidate is `0.3.0`. The version in `pyproject.toml` and
+`src/keyrotator/__init__.py` must agree. The reviewed `0.2.1` release remains
+the latest published version on PyPI and GitHub until a separately authorized
+release occurs.
 
 Makucut deployment manifests, target registries, secret sinks, and deployment
 plan/apply/rollback are owned by the independent `makucut-keys` package.
@@ -30,6 +31,8 @@ plan/apply/rollback are owned by the independent `makucut-keys` package.
   operation.
 - Never place plaintext secrets in argv, logs, command output, Git, task
   records, fixtures, or artifacts.
+- Supply `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through protected environment
+  injection. Never put it in argv or persist it in a shell script.
 - Tests use synthetic values and fake process/cloud transports only.
 - Local-machine compromise is outside the strong-isolation threat model.
 
@@ -43,8 +46,8 @@ scripts/verify_uvx.sh
 ```
 
 Before release, also run the installed-command tests and the external-cwd
-`uvx` smoke with a fresh cache. The default release baseline is 158
-keyrotator tests; the cross-project suite is verified separately.
+`uvx` smoke with a fresh cache. The default release baseline is 166 keyrotator
+tests; the cross-project suite is verified separately.
 
 ## Versioning
 

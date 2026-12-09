@@ -17,7 +17,7 @@ to the independent `makucut-keys` package.
 
 ## Current Status
 
-Version `0.2.1` implements:
+Version `0.3.0` release candidate implements:
 
 - metadata-only `inventory` and `which`
 - local human authentication for privileged operations
@@ -28,9 +28,12 @@ Version `0.2.1` implements:
 - SQLite schema migrations, including generic rotation plan state
 - `contract describe --profile generic-integration.v1 --json`
 - provider-agnostic `rotate plan` and `rotate apply`
+- an OpenRouter Management API adapter with Keychain-backed replacement storage
+- post-commit cleanup of the previous OpenRouter key
 
-The rotation service currently includes synthetic test backends only. Real
-Provider adapters remain separate implementation work.
+The latest published package remains `0.2.1`. OpenRouter is the first real
+Provider adapter in the `0.3.0` source candidate; additional Providers and a
+live-account release check remain separate work.
 
 See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
 history.
@@ -163,13 +166,16 @@ keyrotator contract describe \
   --json
 ```
 
-Create a metadata-only rotation plan with a synthetic or registered backend:
+Create a metadata-only rotation plan:
+
+Use a protected launcher or environment injection already configured with
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY`.
 
 ```bash
 keyrotator rotate plan \
   --profile generic-integration.v1 \
-  --key <key-selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --json
 ```
@@ -179,13 +185,23 @@ Apply requires the exact plan digest and a protected idempotency input:
 ```bash
 keyrotator rotate apply \
   --profile generic-integration.v1 \
-  --key <key-selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --plan-digest <plan-digest> \
   --idempotency-fd <idempotency-fd> \
   --json
 ```
+
+The management key is read only from
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY`. It must not appear in argv, logs, Git,
+task records, or command output. The adapter verifies the replacement key,
+stores it in Keychain, commits the new active version, then deletes the previous
+Provider key. See
+[docs/providers/openrouter.md](docs/providers/openrouter.md).
+
+`generic-fixture` remains available for contract tests. It performs no network
+request and is not a production Provider backend.
 
 The frozen Contract v1 remains in
 [docs/product/keyrotator-contract-v1.md](docs/product/keyrotator-contract-v1.md).
@@ -197,6 +213,8 @@ The additive profile is in
 - Never place key values, Agent credentials, handoff codes, session tokens, or
   private keys in argv, chat, Git, logs, task records, fixtures, tests, or
   command output.
+- Supply the OpenRouter management credential through its documented
+  environment input. Never append it to a command or write it into a file.
 - Never read `.env.*`, Keychain values, provider consoles, or production
   credential stores as part of ordinary development.
 - Use synthetic fixtures and fake transports in tests.
@@ -223,7 +241,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 158 tests. See
+The current baseline is 166 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

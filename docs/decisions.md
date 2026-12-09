@@ -87,3 +87,15 @@ API.
 
 Consequence: repository checks assert the shim is absent and the wheel has only
 the `keyrotator` console entry.
+
+## ADR-011: OpenRouter Management Credential Boundary
+
+The OpenRouter adapter reads its account-management credential from
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY`. The target OpenRouter API key remains a
+managed secret, while the management credential authorizes Provider-side
+create and delete operations.
+
+Consequence: the management credential never enters argv, SQLite, audit,
+output, or task records. The replacement key is verified and stored in Keychain
+before the local active version changes. A previous Provider key is deleted
+after the local commit, with `cleanup_state: pending` used when cleanup fails.

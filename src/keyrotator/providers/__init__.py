@@ -1,6 +1,13 @@
 from __future__ import annotations
 
 from keyrotator.providers.base import ProviderAdapter
+from keyrotator.providers.openrouter import (
+    OPENROUTER_BASE_URL,
+    OPENROUTER_MANAGEMENT_KEY_ENV,
+    OpenRouterRotationAdapter,
+    ProviderHttpResponse,
+    UrllibProviderTransport,
+)
 from keyrotator.providers.models import (
     ActivateOutcome,
     ActivateRequest,
@@ -36,6 +43,9 @@ __all__ = [
     "CreateRequest",
     "Operation",
     "OperationOutcome",
+    "OPENROUTER_BASE_URL",
+    "OPENROUTER_MANAGEMENT_KEY_ENV",
+    "OpenRouterRotationAdapter",
     "OutcomeStatus",
     "PlanOutcome",
     "PlanRequest",
@@ -44,6 +54,7 @@ __all__ = [
     "ProviderCapability",
     "ProviderKeyReference",
     "ProviderOperation",
+    "ProviderHttpResponse",
     "ProviderResource",
     "RevokeOutcome",
     "RevokeRequest",
@@ -52,4 +63,5 @@ __all__ = [
     "SecretMaterial",
     "VerifyOutcome",
     "VerifyRequest",
+    "UrllibProviderTransport",
 ]

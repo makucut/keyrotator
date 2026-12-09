@@ -1,6 +1,6 @@
 # keyrotator Generic Integration Profile v1
 
-- Status: implemented in keyrotator 0.2.1; installed-command checks pass
+- Status: release candidate in keyrotator 0.3.0; fake-transport checks pass
 - Profile: `generic-integration.v1`
 - Contract version: `1`
 - Contract revision: `2`
@@ -205,9 +205,14 @@ keyrotator can execute. A backend name is metadata and must never contain a
 credential, endpoint URL, account ID, host, token, or key value. Makucut
 manifests, targets, sinks, and deployment policy remain outside keyrotator.
 
-A backend must be registered locally before use. The initial approved backend
-class is a fake/synthetic backend for contract tests. Real provider backends
-require separate registration, authorization, and test evidence.
+Two backend classes are registered:
+
+- `generic-fixture` for network-free contract tests.
+- `openrouter` for the OpenRouter Management API.
+
+The OpenRouter adapter reads `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through
+protected environment injection. Live Provider calls require separate human
+authorization and are excluded from the default suite.
 
 ### Request inputs
 
@@ -324,6 +329,7 @@ keyrotator rotate apply \
     "idempotency_id": "REDACTED",
     "checkpoint_id": "checkpoint-local-fixture",
     "verified": true,
+    "cleanup_state": "revoked",
     "rollback_kind": "previous-key",
     "rollback_ref": "rollback-local-fixture",
     "secret_values": "never_returned"
@@ -343,6 +349,9 @@ Rules:
 - `verified` is boolean; a failed verification returns a failure envelope.
 - `checkpoint_id`, `rollback_ref`, key IDs, backend metadata, errors, and state
   are metadata only.
+- `cleanup_state` is `revoked`, `pending`, or `not-required`. A pending cleanup
+  means the local replacement is active and the previous Provider resource
+  metadata remains available for follow-up.
 - Key content is never returned, logged, stored in argv, or included in audit
   metadata.
 

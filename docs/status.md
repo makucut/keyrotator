@@ -4,9 +4,9 @@ Last updated: 2026-12-09
 
 ## Baseline
 
-- Version: `0.2.1`
-- Branch: `main`; synchronized with `origin/main`
-- Test baseline: 158 tests
+- Source candidate: `0.3.0`, not yet published
+- Branch: `main`; `0.3.0` candidate is local and not yet pushed
+- Test baseline: 166 tests
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.2.1`
@@ -20,7 +20,9 @@ Last updated: 2026-12-09
   handoff codes, protected `get`/`exec`, and metadata-only audit.
 - SQLite schema migrations and generic rotation plan/apply state.
 - `contract describe --profile generic-integration.v1 --json`.
-- Provider-agnostic `rotate plan/apply` with synthetic backends.
+- Provider-agnostic `rotate plan/apply`.
+- OpenRouter Management API adapter with fake-transport coverage,
+  Keychain-backed replacement storage, and post-commit cleanup.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
@@ -28,13 +30,15 @@ Last updated: 2026-12-09
 
 ## Remaining Work
 
-- Real provider adapters require separate design, authorization, and fake
-  transport coverage.
+- OpenRouter live-account verification requires separate authorization.
+- Additional Provider adapters require separate design and fake-transport
+  coverage.
+- Key-specific OpenRouter guardrail assignments are not copied automatically.
 - Recovery, trusted-machine sync, dashboard, and release hardening remain
   separate product work.
+- The Contract v1 legacy clarification is written but awaits human approval.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- The package is published on PyPI and GitHub; `uvx` can use the versioned
-  PyPI package or the `v0.2.1` Git tag.
+- The latest published package remains `0.2.1`; `0.3.0` has no release tag.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries

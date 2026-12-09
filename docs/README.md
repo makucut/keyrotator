@@ -18,6 +18,10 @@ Start here:
   contract.
 - [Generic integration profile](product/keyrotator-contract-generic-integration-profile-v1.md)
   for the additive `generic-integration.v1` contract.
+- [Contract v1 legacy clarification](product/keyrotator-contract-v1-clarification.md)
+  for the pending wording decision.
+- [OpenRouter provider rotation](providers/openrouter.md) for the first real
+  Provider adapter and its credential boundary.
 
 Makucut manifests, target registries, sink adapters, deployment orchestration,
 and Local Worker behavior belong to the independent `makucut-keys` project.

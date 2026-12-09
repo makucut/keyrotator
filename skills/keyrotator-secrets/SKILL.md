@@ -11,7 +11,7 @@ access boundary for managed keys.
 The current CLI implements Contract v1 and the additive
 `generic-integration.v1` profile: fixed Agent credentials, stored policy
 scopes, single-key handoff codes, protected `get`/`exec`, metadata-only audit,
-and provider-agnostic rotation planning.
+and OpenRouter Provider rotation in the `0.3.0` source candidate.
 
 ## Runtime
 
@@ -38,6 +38,8 @@ Run the relevant `--help` before using an unfamiliar command.
 - Never persist or print plaintext keys, Agent credentials, session tokens, or
   handoff codes in repositories, logs, prompts, screenshots, argv, shell
   history, commits, task records, or output.
+- Supply `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through protected environment
+  injection. Never put it in argv or write it into a shell script.
 - Use protected stdin or a dedicated FD for credentials and handoff codes.
 - A selector identifies a key; it does not authenticate or authorize the
   caller.
@@ -150,8 +152,8 @@ Create a metadata-only rotation plan:
 ```bash
 keyrotator rotate plan \
   --profile generic-integration.v1 \
-  --key <selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --json
 ```
@@ -161,16 +163,17 @@ Apply requires the exact plan digest and protected idempotency input:
 ```bash
 keyrotator rotate apply \
   --profile generic-integration.v1 \
-  --key <selector> \
-  --backend generic-fixture \
+  --key openrouter/production \
+  --backend openrouter \
   --credential-fd <credential-fd> \
   --plan-digest <plan-digest> \
   --idempotency-fd <idempotency-fd> \
   --json
 ```
 
-Current rotation backends are synthetic fixtures. Do not claim that a real
-Provider adapter exists until the checked-out CLI and tests prove it.
+The `openrouter` backend verifies the replacement, stores it in Keychain,
+commits the new local active version, and deletes the previous Provider key.
+`generic-fixture` remains a network-free test backend.
 
 ## Audit And Administration
 

@@ -160,8 +160,38 @@ keyrotator rotate apply \
   --json
 ```
 
-Current rotation backends are synthetic fixtures. Do not claim real Provider
-rotation until an adapter and its fake-transport tests are implemented.
+### OpenRouter
+
+The `openrouter` backend uses the official Management API. Configure
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through protected environment injection
+before running the command. Do not place it in argv or persist it in a shell
+script.
+
+```bash
+keyrotator rotate plan \
+  --profile generic-integration.v1 \
+  --key openrouter/production \
+  --backend openrouter \
+  --credential-fd <credential-fd> \
+  --json
+
+keyrotator rotate apply \
+  --profile generic-integration.v1 \
+  --key openrouter/production \
+  --backend openrouter \
+  --plan-digest <plan-digest> \
+  --idempotency-fd <idempotency-fd> \
+  --credential-fd <credential-fd> \
+  --json
+```
+
+The adapter copies workspace, limit, limit reset, and BYOK limit behavior from
+the active key. It verifies the replacement, stores it in Keychain before the
+local active version changes, and deletes the previous Provider key after the
+local commit. A cleanup failure returns `cleanup_state: pending`. See
+[providers/openrouter.md](providers/openrouter.md).
+
+`generic-fixture` remains a network-free test backend.
 
 ## Audit
 

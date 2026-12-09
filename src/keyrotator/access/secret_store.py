@@ -21,6 +21,35 @@ class SecretRead(Protocol):
         ...
 
 
+class SecretWrite(Protocol):
+    def write(
+        self,
+        *,
+        storage_service: str,
+        version: int,
+        value: str,
+    ) -> None:
+        """Persist one version of a secret without logging it."""
+        ...
+
+    def delete(
+        self,
+        *,
+        storage_service: str,
+        version: int,
+    ) -> None:
+        """Delete one versioned secret when a failed rotation created it."""
+        ...
+
+
+def keychain_base_service(storage_service: str) -> str:
+    service = storage_service.strip()
+    if not service:
+        raise SecretReadError("the selected key content is unavailable")
+    versioned = _VERSIONED_SERVICE.fullmatch(service)
+    return versioned.group("base") if versioned is not None else service
+
+
 def keychain_secret_service(
     storage_service: str,
     active_version: int,
@@ -56,3 +85,32 @@ class MacOSKeychainSecretStore:
         if not value:
             raise SecretReadError("the selected key content is unavailable")
         return value
+
+    def write(
+        self,
+        *,
+        storage_service: str,
+        version: int,
+        value: str,
+    ) -> None:
+        if version <= 0 or not value:
+            raise SecretReadError("the selected key content is unavailable")
+        base_service = keychain_base_service(storage_service)
+        service = f"{base_service}.v{version}"
+        self._keychain.set_password(
+            service,
+            value,
+            label=f"keyrotator {base_service} v{version}",
+            comment="Managed by keyrotator rotation",
+        )
+
+    def delete(
+        self,
+        *,
+        storage_service: str,
+        version: int,
+    ) -> None:
+        if version <= 0:
+            raise SecretReadError("the selected key content is unavailable")
+        base_service = keychain_base_service(storage_service)
+        self._keychain.delete_password(f"{base_service}.v{version}")

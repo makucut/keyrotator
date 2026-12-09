@@ -9,6 +9,10 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from keyrotator.access.authorizer import AuthorizationIdentity, Authorizer
+from keyrotator.access.secret_store import (
+    MacOSKeychainSecretStore,
+    SecretWrite,
+)
 from keyrotator.errors import (
     BackendFailedError,
     BackendUnavailableError,
@@ -140,6 +144,7 @@ class RotationService:
         *,
         authorizer: Authorizer | None = None,
         backends: Mapping[str, BackendRegistration] | None = None,
+        secret_store: SecretWrite | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         active_database = database_path or default_database_path()
@@ -153,6 +158,7 @@ class RotationService:
             if backends is None
             else backends
         )
+        self.secret_store = secret_store or MacOSKeychainSecretStore()
         self._clock = clock or (lambda: datetime.now(UTC))
 
     def now(self) -> datetime:
@@ -221,15 +227,38 @@ class RotationService:
         except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
             return
 
+    def _current_resource_id(self, key: Any) -> str:
+        active_version = int(key.active_version)
+        with database_connection(
+            self.database_path,
+            read_only=True,
+        ) as connection:
+            row = connection.execute(
+                """
+                SELECT provider_resource_id
+                FROM rotation_versions
+                WHERE key_id = ?
+                  AND version = ?
+                """,
+                (key.key_id, active_version),
+            ).fetchone()
+        if row is None or not row["provider_resource_id"]:
+            raise BackendFailedError(
+                "the active Provider resource is unavailable"
+            )
+        return str(row["provider_resource_id"])
+
     @staticmethod
-    def _target(key: Any) -> ProviderKeyReference:
+    def _target(
+        key: Any,
+        *,
+        current_resource_id: str,
+    ) -> ProviderKeyReference:
         return ProviderKeyReference(
             provider_id=key.provider_id,
             key_id=key.key_id,
             profile=CONTRACT_PROFILE,
-            current_resource_id=(
-                f"key-{key.key_id}-v{key.active_version}"
-            ),
+            current_resource_id=current_resource_id,
             current_version=int(key.active_version),
         )
 
@@ -242,6 +271,7 @@ class RotationService:
         rollback_kind: str,
         capability: ProviderCapability,
         steps: tuple[Any, ...],
+        current_resource_id: str,
     ) -> dict[str, object]:
         return {
             "profile": profile_identity(),
@@ -249,6 +279,7 @@ class RotationService:
             "key_name": key.key_name,
             "provider_id": key.provider_id,
             "active_version": int(key.active_version),
+            "current_resource_id": current_resource_id,
             "backend_name": backend.name,
             "backend_kind": backend.kind,
             "mode": mode,
@@ -279,7 +310,11 @@ class RotationService:
         backend: BackendRegistration | None = None
         try:
             backend = self._backend(backend_name)
-            target = self._target(key)
+            current_resource_id = self._current_resource_id(key)
+            target = self._target(
+                key,
+                current_resource_id=current_resource_id,
+            )
             try:
                 outcome = backend.adapter.plan(
                     PlanRequest(target=target)
@@ -315,6 +350,7 @@ class RotationService:
                 rollback_kind=rollback_kind,
                 capability=outcome.capability,
                 steps=outcome.steps,
+                current_resource_id=current_resource_id,
             )
             plan_digest = _digest(plan_metadata)
             expires_at = _utc_timestamp(
@@ -563,6 +599,28 @@ class RotationService:
                             "the rotation requires manual action"
                         )
 
+                    active_resource = connection.execute(
+                        """
+                        SELECT provider_resource_id
+                        FROM rotation_versions
+                        WHERE key_id = ?
+                          AND version = ?
+                        """,
+                        (
+                            key.key_id,
+                            int(plan_row["active_version"]),
+                        ),
+                    ).fetchone()
+                    if (
+                        active_resource is None
+                        or not active_resource["provider_resource_id"]
+                    ):
+                        raise StalePlanError(
+                            "the rotation plan is stale or changed"
+                        )
+                    current_resource_id = str(
+                        active_resource["provider_resource_id"]
+                    )
                     stored_plan = self._plan_from_json(
                         str(plan_row["plan_json"])
                     )
@@ -574,10 +632,7 @@ class RotationService:
                         provider_id=str(plan_row["provider_id"]),
                         key_id=str(plan_row["key_id"]),
                         profile=CONTRACT_PROFILE,
-                        current_resource_id=(
-                            f"key-{plan_row['key_id']}-"
-                            f"v{plan_row['active_version']}"
-                        ),
+                        current_resource_id=current_resource_id,
                         current_version=int(plan_row["active_version"]),
                     )
                     parameters = self._request_parameters(
@@ -585,7 +640,7 @@ class RotationService:
                         idempotency_id=identifier,
                     )
                     previous_resource = ProviderResource(
-                        resource_id=str(target.current_resource_id)
+                        resource_id=current_resource_id
                     )
                     try:
                         created = backend.adapter.create(
@@ -626,6 +681,13 @@ class RotationService:
                             parameters=parameters,
                             resource=previous_resource,
                         )
+                        self._discard_candidate(
+                            backend,
+                            target=target,
+                            request_id=identifier,
+                            parameters=parameters,
+                            resource=created.resource,
+                        )
                         raise RotationVerifyFailedError(
                             "the replacement could not be verified"
                         ) from error
@@ -640,9 +702,56 @@ class RotationService:
                             parameters=parameters,
                             resource=previous_resource,
                         )
+                        self._discard_candidate(
+                            backend,
+                            target=target,
+                            request_id=identifier,
+                            parameters=parameters,
+                            resource=created.resource,
+                        )
                         raise RotationVerifyFailedError(
                             "the replacement could not be verified"
                         )
+
+                    next_version = int(plan_row["active_version"]) + 1
+                    stored_candidate = False
+                    if backend.persist_secret:
+                        if candidate is None or not key.storage_service:
+                            self._discard_candidate(
+                                backend,
+                                target=target,
+                                request_id=identifier,
+                                parameters=parameters,
+                                resource=created.resource,
+                            )
+                            raise RotationFailedError(
+                                "rotation could not be completed"
+                            )
+                        try:
+                            self.secret_store.write(
+                                storage_service=key.storage_service,
+                                version=next_version,
+                                value=candidate.reveal(),
+                            )
+                        except Exception as error:
+                            self._rollback_backend(
+                                backend,
+                                target=target,
+                                request_id=identifier,
+                                parameters=parameters,
+                                resource=previous_resource,
+                            )
+                            self._discard_candidate(
+                                backend,
+                                target=target,
+                                request_id=identifier,
+                                parameters=parameters,
+                                resource=created.resource,
+                            )
+                            raise RotationFailedError(
+                                "rotation could not be completed"
+                            ) from error
+                        stored_candidate = True
 
                     try:
                         activated = backend.adapter.activate(
@@ -654,12 +763,24 @@ class RotationService:
                             )
                         )
                     except Exception as error:
+                        if stored_candidate:
+                            self._delete_stored_candidate(
+                                key.storage_service,
+                                next_version,
+                            )
                         self._rollback_backend(
                             backend,
                             target=target,
                             request_id=identifier,
                             parameters=parameters,
                             resource=previous_resource,
+                        )
+                        self._discard_candidate(
+                            backend,
+                            target=target,
+                            request_id=identifier,
+                            parameters=parameters,
+                            resource=created.resource,
                         )
                         raise RotationFailedError(
                             "rotation could not be completed"
@@ -669,27 +790,11 @@ class RotationService:
                         or not activated.activated
                         or activated.resource is None
                     ):
-                        self._rollback_backend(
-                            backend,
-                            target=target,
-                            request_id=identifier,
-                            parameters=parameters,
-                            resource=previous_resource,
-                        )
-                        raise RotationFailedError(
-                            "rotation could not be completed"
-                        )
-
-                    try:
-                        retired = backend.adapter.revoke(
-                            RevokeRequest(
-                                target=target,
-                                request_id=identifier,
-                                parameters=parameters,
-                                resource=previous_resource,
+                        if stored_candidate:
+                            self._delete_stored_candidate(
+                                key.storage_service,
+                                next_version,
                             )
-                        )
-                    except Exception as error:
                         self._rollback_backend(
                             backend,
                             target=target,
@@ -697,19 +802,12 @@ class RotationService:
                             parameters=parameters,
                             resource=previous_resource,
                         )
-                        raise RotationFailedError(
-                            "rotation could not be completed"
-                        ) from error
-                    if (
-                        retired.status is not OutcomeStatus.SUCCEEDED
-                        or not retired.revoked
-                    ):
-                        self._rollback_backend(
+                        self._discard_candidate(
                             backend,
                             target=target,
                             request_id=identifier,
                             parameters=parameters,
-                            resource=previous_resource,
+                            resource=created.resource,
                         )
                         raise RotationFailedError(
                             "rotation could not be completed"
@@ -723,7 +821,6 @@ class RotationService:
                         """,
                         (occurred_at, key.key_id),
                     )
-                    next_version = int(plan_row["active_version"]) + 1
                     connection.execute(
                         """
                         INSERT INTO rotation_versions (
@@ -781,6 +878,11 @@ class RotationService:
                             plan_row["rollback_kind"]
                         ),
                         "rollback_ref": rollback_ref,
+                        "cleanup_state": (
+                            "pending"
+                            if backend.persist_secret
+                            else "not-required"
+                        ),
                         "secret_values": "never_returned",
                     }
                     connection.execute(
@@ -820,6 +922,11 @@ class RotationService:
                             "rollback_ref": rollback_ref,
                             "state": "completed",
                             "verified": True,
+                            "cleanup_state": (
+                                "pending"
+                                if backend.persist_secret
+                                else "not-required"
+                            ),
                             "previous_key_id": str(
                                 target.current_resource_id
                             ),
@@ -827,10 +934,52 @@ class RotationService:
                         },
                     )
                     connection.commit()
-                    return result
-                except Exception:
+                    completed_result = result
+                except Exception as error:
                     connection.rollback()
-                    raise
+                    if locals().get("stored_candidate"):
+                        self._delete_stored_candidate(
+                            key.storage_service,
+                            next_version,
+                        )
+                    created_candidate = locals().get("created")
+                    if (
+                        created_candidate is not None
+                        and getattr(
+                            created_candidate,
+                            "resource",
+                            None,
+                        )
+                        is not None
+                    ):
+                        self._discard_candidate(
+                            backend,
+                            target=target,
+                            request_id=identifier,
+                            parameters=parameters,
+                            resource=created_candidate.resource,
+                        )
+                    if isinstance(error, KeyrotatorError):
+                        raise
+                    raise RotationFailedError(
+                        "rotation could not be completed"
+                    ) from error
+            if backend.persist_secret:
+                cleanup_state = self._cleanup_previous(
+                    backend=backend,
+                    target=target,
+                    request_id=identifier,
+                    parameters=parameters,
+                    resource=previous_resource,
+                    actor_type=actor_type,
+                    actor_id=actor_id,
+                    key_id=key.key_id,
+                    plan_digest=digest,
+                    idempotency_id=identifier,
+                    result=completed_result,
+                )
+                completed_result["cleanup_state"] = cleanup_state
+            return completed_result
         except KeyrotatorError as error:
             self._record_failure(
                 identity=identity,
@@ -862,6 +1011,123 @@ class RotationService:
                     parameters=parameters,
                     resource=resource,
                 )
+            )
+        except Exception:
+            return
+
+    def _cleanup_previous(
+        self,
+        *,
+        backend: BackendRegistration,
+        target: ProviderKeyReference,
+        request_id: str,
+        parameters: Mapping[str, object],
+        resource: ProviderResource,
+        actor_type: str,
+        actor_id: str,
+        key_id: str,
+        plan_digest: str,
+        idempotency_id: str,
+        result: dict[str, object],
+    ) -> str:
+        revoked = False
+        try:
+            outcome = backend.adapter.revoke(
+                RevokeRequest(
+                    target=target,
+                    request_id=request_id,
+                    parameters=parameters,
+                    resource=resource,
+                )
+            )
+            revoked = (
+                outcome.status is OutcomeStatus.SUCCEEDED
+                and outcome.revoked
+            )
+        except Exception:
+            revoked = False
+
+        cleanup_state = "revoked" if revoked else "pending"
+        finalized = dict(result)
+        finalized["cleanup_state"] = cleanup_state
+        occurred_at = _utc_timestamp(self.now())
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    connection.execute(
+                        """
+                        UPDATE rotation_idempotency
+                        SET result_json = ?
+                        WHERE idempotency_id = ?
+                        """,
+                        (
+                            json.dumps(
+                                finalized,
+                                ensure_ascii=True,
+                                sort_keys=True,
+                            ),
+                            idempotency_id,
+                        ),
+                    )
+                    append_event(
+                        connection,
+                        occurred_at=occurred_at,
+                        actor_type=actor_type,
+                        actor_id=actor_id,
+                        action="rotation.cleanup",
+                        result="success" if revoked else "failure",
+                        reason_code=(
+                            None
+                            if revoked
+                            else "ROTATION_CLEANUP_FAILED"
+                        ),
+                        key_id=key_id,
+                        request_id=idempotency_id,
+                        metadata={
+                            "plan_digest": plan_digest,
+                            "cleanup_state": cleanup_state,
+                        },
+                    )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+        except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
+            pass
+        return cleanup_state
+
+    def _discard_candidate(
+        self,
+        backend: BackendRegistration,
+        *,
+        target: ProviderKeyReference,
+        request_id: str,
+        parameters: Mapping[str, object],
+        resource: ProviderResource,
+    ) -> None:
+        try:
+            backend.adapter.revoke(
+                RevokeRequest(
+                    target=target,
+                    request_id=request_id,
+                    parameters=parameters,
+                    resource=resource,
+                )
+            )
+        except Exception:
+            return
+
+    def _delete_stored_candidate(
+        self,
+        storage_service: str | None,
+        version: int,
+    ) -> None:
+        if not storage_service:
+            return
+        try:
+            self.secret_store.delete(
+                storage_service=storage_service,
+                version=version,
             )
         except Exception:
             return

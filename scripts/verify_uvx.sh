@@ -14,8 +14,17 @@ trap cleanup EXIT
 
 export UV_CACHE_DIR="$CACHE_DIR"
 
+expected_version="$(
+  python3 - "$ROOT/pyproject.toml" <<'PY'
+import sys
+import tomllib
+
+with open(sys.argv[1], "rb") as handle:
+    print(tomllib.load(handle)["project"]["version"])
+PY
+)"
 version="$(uvx --from "$ROOT" keyrotator --version)"
-if [[ "$version" != "keyrotator 0.2.1" ]]; then
+if [[ "$version" != "keyrotator $expected_version" ]]; then
   printf 'unexpected version: %s\n' "$version" >&2
   exit 1
 fi

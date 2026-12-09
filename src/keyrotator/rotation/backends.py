@@ -24,6 +24,7 @@ from keyrotator.providers.models import (
     VerifyOutcome,
     VerifyRequest,
 )
+from keyrotator.providers.openrouter import OpenRouterRotationAdapter
 
 
 SYNTHETIC_MATERIAL_MARKER = "synthetic-nonsecret-fixture-material"
@@ -34,6 +35,7 @@ class BackendRegistration:
     name: str
     kind: str
     adapter: ProviderAdapter
+    persist_secret: bool = False
 
 
 class SyntheticRotationBackend:
@@ -158,5 +160,11 @@ def default_backend_registry() -> dict[str, BackendRegistration]:
             name="generic-fixture-failing",
             kind="fake-local",
             adapter=FailingSyntheticRotationBackend(),
+        ),
+        "openrouter": BackendRegistration(
+            name="openrouter",
+            kind="provider-api",
+            adapter=OpenRouterRotationAdapter(),
+            persist_secret=True,
         ),
     }

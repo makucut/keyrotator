@@ -42,9 +42,39 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
-No unreleased product behavior is currently recorded.
+### Added
+
+- OpenRouter Management API Provider adapter for key creation, replacement
+  verification, Keychain-backed storage, local activation, and previous-key
+  deletion.
+- Rotation result `cleanup_state` metadata for Provider cleanup tracking.
+- Contract v1 legacy clarification proposal for pending human approval.
+
+### Changed
+
+- Rotation now uses the active Provider resource hash from
+  `rotation_versions` instead of a synthetic local identifier.
+- Provider-backed rotations persist the new secret before local activation.
+- Package version is `0.3.0`; the latest published package remains `0.2.1`.
+
+### Security
+
+- OpenRouter management credentials use protected environment injection and are
+  never accepted in argv or written to task/audit/output records.
+- Failed verification or secure storage revokes the newly created Provider key
+  and preserves the previous local active version.
+- Default tests use fake Provider transports only.
+
+### Verification
+
+- keyrotator: 166/166 tests passed with `ResourceWarning` treated as an error.
+- makucut-keys cross-project installed suite: 5/5 tests passed.
+- local `uvx`: `keyrotator 0.3.0`; combined `keyrotator-cli=ok`.
+- clean wheel/sdist build passed the artifact audit and includes the OpenRouter
+  module and packaged Skill.
+- No real Provider call, publication, tag, or deployment performed.
 
 ## [0.2.1] - 2026-12-09
 

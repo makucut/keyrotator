@@ -17,7 +17,10 @@ class GenericIntegrationProfileTests(unittest.TestCase):
 
     def test_profile_document_is_present(self) -> None:
         self.assertTrue(DOC.is_file())
-        self.assertIn("Status: implemented in keyrotator 0.2.1", self.text)
+        self.assertIn(
+            "Status: release candidate in keyrotator 0.3.0",
+            self.text,
+        )
         self.assertIn("Contract revision: `2`", self.text)
 
     def test_profile_identity_uses_integer_v1_and_revision_2(self) -> None:
@@ -39,6 +42,8 @@ class GenericIntegrationProfileTests(unittest.TestCase):
         self.assertIn("keyrotator contract describe", self.text)
         self.assertIn("keyrotator rotate plan", self.text)
         self.assertIn("keyrotator rotate apply", self.text)
+        self.assertIn("KEYROTATOR_OPENROUTER_MANAGEMENT_KEY", self.text)
+        self.assertIn('"cleanup_state": "revoked"', self.text)
         self.assertIn("--key SELECTOR", self.text)
         self.assertIn("--credential-fd FD", self.text)
         self.assertIn("--credential-stdin", self.text)

@@ -9,13 +9,13 @@ history remains in Git and Agent Ops.
 
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
-| KI-01 | Frozen Contract v1 still contains legacy compatibility wording for the removed source shim | `keyrotator-contract-v1.md` describes a legacy grant/audit bridge; the source shim is absent after `cdcfd02` | Handle through the written contract-change process; do not silently rewrite frozen v1 |
+| KI-01 | Frozen Contract v1 still contains legacy compatibility wording for the removed source shim | A reviewable clarification proposal exists, but the frozen document is intentionally unchanged | Approve or reject the exact proposal in `keyrotator-contract-v1-clarification.md` |
 
 ## P1
 
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
-| KI-02 | Real Provider rotation is not implemented | Generic profile supports synthetic backends only | Design each Provider adapter with fake transport and explicit rollback |
+| KI-02 | OpenRouter has no live-account release verification, key-specific guardrails are not copied, and no standalone post-cleanup rollback command exists | The 0.3.0 candidate implements create, verify, secure store, local activation, and previous-key deletion with fake transports only | Run one explicitly authorized live verification; add guarded policy migration and rollback before claiming a longer rollback window |
 | KI-03 | Recovery, trusted-machine sync, and operator surface are not implemented | Product spec describes target behavior; no implementation is claimed | Reconfirm scope before implementation |
 
 ## P2
