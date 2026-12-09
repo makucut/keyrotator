@@ -32,6 +32,9 @@ Version `0.2.1` implements:
 The rotation service currently includes synthetic test backends only. Real
 Provider adapters remain separate implementation work.
 
+See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
+history.
+
 ## Install And Run
 
 The repository has no environment bootstrap script. Use `uvx` for temporary
@@ -213,7 +216,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 157 tests. See
+The current baseline is 158 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

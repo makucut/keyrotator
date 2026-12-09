@@ -25,6 +25,8 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 真实 Provider adapter 尚未实现；当前 rotation backend 只有 synthetic
 fixture。
 
+版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 安装与运行
 
 仓库不再使用 bootstrap 脚本。临时执行使用 `uvx`，高频使用使用
@@ -187,7 +189,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 157 tests。剩余工作和顺序见
+当前基线为 158 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

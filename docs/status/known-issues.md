@@ -19,7 +19,7 @@ history remains in Git and Agent Ops.
 | KI-03 | Public `uvx` source is not published | README records local wheel/sdist only; no PyPI or reviewed Git tag is available | Pin a reviewed Git tag or approve a package publication channel |
 | KI-04 | Real Provider rotation is not implemented | Generic profile supports synthetic backends only | Design each Provider adapter with fake transport and explicit rollback |
 | KI-05 | Recovery, trusted-machine sync, and operator surface are not implemented | Product spec describes target behavior; no implementation is claimed | Reconfirm scope before implementation |
-| KI-06 | Local `main` is ahead of `origin/main` | `git status` reports local-only commits | Keep local until explicit push authorization |
+| KI-06 | Reviewed handoff commits are not yet on `origin/main` | `git status` reports local-only commits; remote baseline is `2972d13` | Fast-forward the authorized handoff push after final verification |
 
 ## P2
 
@@ -35,7 +35,6 @@ history remains in Git and Agent Ops.
   credentials, or session tokens.
 - Do not call real paid Providers, GCP, Cloudflare, VPS, or SSH from the
   default test suite.
-- Do not push, publish, deploy, or install globally without explicit human
-  approval.
+- Do not publish, deploy, or install globally without explicit human approval.
 - Do not reintroduce the source-only shim or a competing `makucut-keys`
   console entry.

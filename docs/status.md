@@ -6,11 +6,11 @@ Last updated: 2026-12-09
 
 - Version: `0.2.1`
 - Branch: local `main`
-- Test baseline: 157 tests
+- Test baseline: 158 tests
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: not performed
-- Remote push and deployment: not performed
+- Remote handoff push: pending against `origin/main` `2972d13`
 
 ## Implemented
 
@@ -33,6 +33,7 @@ Last updated: 2026-12-09
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - The package has not been published; `uvx` currently uses a local checkout or
   a reviewed Git source.
+- See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries
 

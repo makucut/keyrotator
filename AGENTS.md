@@ -3,7 +3,10 @@
 `keyrotator` is generic local key-management infrastructure. It owns fixed
 Agent credentials, stored policy scopes, exact key selectors, single-key
 handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
-installed CLI/JSON Contract v1.
+installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
+
+The current package version is `0.2.1`. The version in `pyproject.toml` and
+`src/keyrotator/__init__.py` must agree.
 
 Makucut deployment manifests, target registries, secret sinks, and deployment
 plan/apply/rollback are owned by the independent `makucut-keys` package.
@@ -35,15 +38,30 @@ plan/apply/rollback are owned by the independent `makucut-keys` package.
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest discover -s tests -v
 uv build --out-dir dist --no-create-gitignore
+scripts/verify_uvx.sh
 ```
 
-Before release, also run the installed-command tests and an external-cwd
-`uvx` smoke with a fresh cache.
+Before release, also run the installed-command tests and the external-cwd
+`uvx` smoke with a fresh cache. The default release baseline is 158
+keyrotator tests; the cross-project suite is verified separately.
+
+## Versioning
+
+- Follow `CHANGELOG.md` for semantic-version policy and release gates.
+- Update `CHANGELOG.md`, `README.md`, `README-cn.md`, `docs/status.md`,
+  `docs/status/roadmap.md`, and `docs/status/known-issues.md` whenever their
+  facts change.
+- Do not edit frozen Contract v1 to describe a new product behavior. Add an
+  approved profile or a new contract version.
+- A release tag, when approved, uses `v<package-version>` and must point at the
+  reviewed handoff commit.
 
 ## Delivery
 
 - Do not push, publish, deploy, or install globally without explicit human
   approval.
+- Remote handoff updates must be fast-forwarded against the fetched
+  `origin/main`; never rewrite released history.
 - Keep changes narrowly scoped and commit one logical change at a time.
 - Use Agent Ops for delegated or cross-session work and record handoff
   evidence on the task.

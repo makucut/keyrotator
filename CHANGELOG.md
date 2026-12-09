@@ -1,0 +1,113 @@
+# Changelog
+
+All notable changes to keyrotator are recorded here. The project follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
+versioning as defined below.
+
+This repository does not currently have a published package tag. Entries
+describe source baselines, not a promise that a wheel or sdist is available
+from a public index.
+
+## Versioning Policy
+
+- Package versions use `MAJOR.MINOR.PATCH`.
+- Patch releases are compatible fixes, documentation changes, packaging
+  hygiene, or internal changes that do not change the installed CLI/JSON
+  behavior or state compatibility.
+- Minor releases add backward-compatible commands, additive profiles, schema
+  migrations, or other new capabilities.
+- Major releases may change the installed CLI/JSON contract or storage
+  compatibility. Before `1.0.0`, a breaking change still requires a minor bump
+  and an explicit contract review.
+- Contract version and package version are independent. Contract v1 remains
+  frozen; additive behavior requires an approved profile or a new contract
+  version. A package version bump never silently changes Contract v1.
+- Version values in `pyproject.toml` and `src/keyrotator/__init__.py` must
+  agree.
+- A release tag, when approved, uses `v<package-version>` (for example,
+  `v0.2.1`). The tag must point at the reviewed handoff commit.
+
+## Release Gates
+
+Before a release:
+
+1. Update this changelog and every affected status document.
+2. Run the full keyrotator suite with resource warnings as errors.
+3. Run the installed-command and cross-project suites.
+4. Build wheel and sdist and reject generated caches or cross-project code.
+5. Run `scripts/verify_uvx.sh` from an external directory with a clean cache.
+6. Confirm the remote fast-forward and record the reviewed commit.
+7. Obtain separate human approval for publish, deploy, or global installation.
+
+## [Unreleased]
+
+No unreleased product behavior is currently recorded.
+
+## [0.2.1] - 2026-12-09
+
+### Added
+
+- Standalone documentation for versioning, operations, deployment, inventory,
+  decisions, roadmap, and known issues.
+- `scripts/verify_uvx.sh`, covering local `uvx` execution and the combined
+  `makucut-keys` plus keyrotator invocation.
+- Clean-build artifact verification that rejects `__pycache__`, `.pyc`, and
+  `makucut_keys` package entries.
+
+### Changed
+
+- `bin/keyrotator` now uses `KEYROTATOR_PYTHON` for an explicit runtime
+  override.
+- Keychain writes use the generic `keyrotator` account name.
+- The Skill and README describe installed CLI/JSON access and pinned `uvx`
+  invocation; the old environment bootstrap instructions are gone.
+- Package metadata points at the generic repository description and homepage.
+
+### Removed
+
+- Source-only Makucut migration shim and its shim-specific tests.
+- Legacy bootstrap scripts, 1Password export/import scripts, configuration
+  examples, and Makucut-specific package resources.
+- Stale deployment command fixtures and the Makucut product specification from
+  this repository.
+
+### Verification
+
+- keyrotator: 158/158 tests passed with `ResourceWarning` treated as an error.
+- makucut-keys: 266/266 tests passed.
+- installed cross-project suite: 5/5 tests passed.
+- wheel/sdist cache entries and cross-project package entries: zero.
+- local `uvx`: `keyrotator 0.2.1`; combined doctor: `keyrotator-cli=ok`.
+
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- Frozen Contract v1 command, JSON, authorization, and audit surface.
+- Fixed Agent credentials and stored policy scopes.
+- Exact key selectors, single-key handoff codes, protected `get`, and
+  output-safe `exec`.
+- Metadata-only audit and SQLite schema migrations.
+- Additive `generic-integration.v1` profile with `contract describe` and
+  provider-agnostic `rotate plan/apply`.
+- Installed-command and cross-project contract tests with `makucut-keys`.
+
+### Changed
+
+- Removed Makucut deployment runtime from the keyrotator wheel surface.
+- Kept `inventory` and `which` on their raw Contract v1 JSON shapes.
+- Left real Provider adapters and recovery surfaces for later releases.
+
+### Security
+
+- Protected stdin and dedicated file descriptors are the default sensitive
+  input path.
+- Tests use synthetic fixtures and fake process/cloud transports; no real
+  Provider or production credential is used.
+
+## [0.1.0] - Initial Baseline
+
+- Initial local API-key lifecycle and no-secret Agent access implementation.
+- SQLite state, Keychain-backed access, metadata inventory, selector
+  resolution, and local human authorization.
+

@@ -4,6 +4,7 @@ Start here:
 
 - [README](../README.md) for installation, `uvx`, and the current command
   surface.
+- [CHANGELOG](../CHANGELOG.md) for semantic-version policy and release history.
 - [Goals](goals.md) for product scope and invariants.
 - [Operations](operations.md) for local workflows.
 - [Deployment](deployment.md) for local, pinned-release, and combined `uvx`
