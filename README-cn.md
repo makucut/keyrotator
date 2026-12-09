@@ -27,8 +27,8 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
   OpenRouter 自动轮换和带说明的交接码
 
 未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
-管理 Key、跨 Provider 的命名 Key 组，以及把整组授权给一个固定 Agent。OpenRouter
-轮换仍需在页面手动确认，没有后台定时任务。
+管理 Key、跨 Provider 的命名 Key 组、短时接收码，以及 Key 名称/备注/环境变量
+编辑。OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 
 `0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
@@ -138,8 +138,9 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 时才使用 `get`。
 
 `0.4.0` source candidate 的页面也可以创建命名组、跨 Provider 勾选 Key，并把
-整组授权给一个固定 Agent。Agent 仍只提交自己的凭证和精确 Key selector。组成员
-更新后，下一次请求立即生效；删除组会同时撤销指向该组的授权。
+整组授权给一个待领取 Agent。页面只显示一次接收码；Agent 用 `agents redeem`
+兑换后，凭证只写入专用文件描述符。Agent 仍只提交自己的凭证和精确 Key
+selector。组成员更新后，下一次请求立即生效；删除组会同时撤销指向该组的授权。
 
 ## 单 Key Handoff
 
@@ -239,7 +240,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 188 tests。剩余工作和顺序见
+当前基线为 190 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

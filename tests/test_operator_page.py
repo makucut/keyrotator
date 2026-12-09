@@ -21,6 +21,7 @@ from keyrotator.auth.human import HumanAuthenticationResult
 from keyrotator.auth.credentials import AGENT_CREDENTIAL_ENV
 from keyrotator.auth.session import SessionManager
 from keyrotator.access.authorizer import Authorizer
+from keyrotator.cli.commands.agents import run_agents_command
 from keyrotator.cli.commands.exec import run_exec_command
 from keyrotator.cli.main import main
 from keyrotator.errors import HandoffDescriptionInvalidError
@@ -513,6 +514,68 @@ class OperatorServiceTests(unittest.TestCase):
             [(row["version"], row["state"]) for row in states],
             [(1, "manual-retired"), (2, "active")],
         )
+
+    def test_key_metadata_edit_updates_name_label_and_binding(
+        self,
+    ) -> None:
+        alpha = self.service.add_key(
+            self.token,
+            key_name="editable-alpha",
+            provider_id="alpha-provider",
+            secret_value="edit-" + "a" * 32,
+            env_var="EDIT_ALPHA_KEY",
+            due_in_days=30,
+        )
+        beta = self.service.add_key(
+            self.token,
+            key_name="editable-beta",
+            provider_id="beta-provider",
+            secret_value="edit-" + "b" * 32,
+            env_var="EDIT_BETA_KEY",
+            due_in_days=30,
+        )
+        key_id = alpha["key"]["key_id"]
+        updated = self.service.update_key_metadata(
+            self.token,
+            selector=key_id,
+            key_name="editable-renamed",
+            label="生产环境",
+            env_var="EDIT_PROD_KEY",
+        )
+        self.assertEqual(updated["key"]["key_name"], "editable-renamed")
+        summary = self.service.summary(self.token)
+        item = next(
+            key for key in summary["keys"] if key["key_id"] == key_id
+        )
+        self.assertEqual(item["key_name"], "editable-renamed")
+        self.assertEqual(item["label"], "生产环境")
+        self.assertEqual(
+            [binding["env_var"] for binding in item["bindings"]],
+            ["EDIT_PROD_KEY"],
+        )
+
+        with self.assertRaises(OperatorKeyConflictError):
+            self.service.update_key_metadata(
+                self.token,
+                selector=key_id,
+                key_name="editable-beta",
+                label="生产环境",
+                env_var="EDIT_PROD_KEY",
+            )
+
+        removed = self.service.update_key_metadata(
+            self.token,
+            selector=key_id,
+            key_name="editable-renamed",
+            label="生产环境",
+            env_var="",
+        )
+        self.assertIsNone(removed["key"]["env_var"])
+        summary = self.service.summary(self.token)
+        item = next(
+            key for key in summary["keys"] if key["key_id"] == key_id
+        )
+        self.assertEqual(item["bindings"], [])
 
     def test_described_handoff_code_is_hash_only_and_revocable(self) -> None:
         self.add_openrouter_key()
@@ -1241,6 +1304,155 @@ class OperatorHTTPTests(unittest.TestCase):
                 (key_id,),
             ).fetchone()
         self.assertIsNotNone(preserved)
+
+    def test_agent_receive_code_issue_redeem_and_rollback(
+        self,
+    ) -> None:
+        cookie = self.login_cookie()
+        alpha = self.service.add_key(
+            self.token,
+            key_name="receive-alpha",
+            provider_id="alpha-provider",
+            secret_value="alpha-" + "a" * 32,
+            env_var="RECEIVE_ALPHA_KEY",
+            due_in_days=30,
+        )
+        beta = self.service.add_key(
+            self.token,
+            key_name="receive-beta",
+            provider_id="beta-provider",
+            secret_value="beta-" + "b" * 32,
+            env_var="RECEIVE_BETA_KEY",
+            due_in_days=30,
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/groups",
+            body={
+                "name": "receive-group",
+                "key_ids": [
+                    alpha["key"]["key_id"],
+                    beta["key"]["key_id"],
+                ],
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/enrollments",
+            body={
+                "agent_name": "receive-worker",
+                "group_name": "receive-group",
+                "allowed_actions": ["inventory", "exec"],
+                "ttl_seconds": 86400,
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201, body)
+        issued = json.loads(body)
+        receive_code = issued["receive_code"]
+        enrollment_id = issued["enrollment"]["enrollment_id"]
+        self.assertNotIn(receive_code.encode(), self.database.read_bytes())
+        self.assertEqual(issued["enrollment"]["status"], "pending")
+
+        status, _headers, summary_body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(receive_code, summary_body)
+        summary = json.loads(summary_body)
+        self.assertEqual(summary["agent_enrollments"][0]["status"], "pending")
+
+        broken_read, broken_write = os.pipe()
+        os.close(broken_read)
+        try:
+            code = run_agents_command(
+                [
+                    "redeem",
+                    "--receive-code-stdin",
+                    "--credential-fd",
+                    str(broken_write),
+                    "--db",
+                    str(self.database),
+                    "--json",
+                ],
+                prog="keyrotator",
+                stdin=io.StringIO(receive_code + "\n"),
+            )
+        finally:
+            os.close(broken_write)
+        self.assertEqual(code, 1)
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            pending_count = connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM agent_enrollments
+                WHERE enrollment_id = ? AND redeemed_at IS NULL
+                """,
+                (enrollment_id,),
+            ).fetchone()[0]
+            agent_count = connection.execute(
+                "SELECT COUNT(*) FROM agents WHERE name = 'receive-worker'"
+            ).fetchone()[0]
+        self.assertEqual((pending_count, agent_count), (1, 0))
+
+        read_fd, write_fd = os.pipe()
+        try:
+            code = run_agents_command(
+                [
+                    "redeem",
+                    "--receive-code-stdin",
+                    "--credential-fd",
+                    str(write_fd),
+                    "--db",
+                    str(self.database),
+                    "--json",
+                ],
+                prog="keyrotator",
+                stdin=io.StringIO(receive_code + "\n"),
+            )
+        finally:
+            os.close(write_fd)
+        try:
+            credential = os.read(read_fd, 4096).decode("ascii").strip()
+        finally:
+            os.close(read_fd)
+        self.assertEqual(code, 0)
+
+        authorizer = Authorizer(self.database)
+        identity = authorizer.authenticate_agent(credential)
+        inventory = authorizer.inventory(identity)
+        self.assertEqual(inventory["count"], 2)
+
+        code = run_agents_command(
+            [
+                "redeem",
+                "--receive-code-stdin",
+                "--credential-fd",
+                "3",
+                "--db",
+                str(self.database),
+                "--json",
+            ],
+            prog="keyrotator",
+            stdin=io.StringIO(receive_code + "\n"),
+        )
+        self.assertEqual(code, 1)
+
+        status, _headers, _body = self.request(
+            "POST",
+            "/api/agents/enrollments/revoke",
+            body={"enrollment_id": enrollment_id},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 400)
 
     def test_host_header_and_request_size_are_rejected(self) -> None:
         connection = http.client.HTTPConnection(

@@ -826,14 +826,47 @@
                   autocomplete="off" spellcheck="false"
                   placeholder="例如 local-worker">
                 <div class="field-hint">
-                  凭证只在创建后显示一次。页面状态库只保存校验摘要。
+                  接收码只显示一次，10 分钟内可兑换一次。
+                </div>
+              </div>
+              <div class="field">
+                <label for="enroll-group">授权组</label>
+                <select id="enroll-group" required></select>
+              </div>
+              <div class="field">
+                <label>允许的操作</label>
+                <div class="permission-grid">
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="inventory" checked>
+                    查看元数据
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="exec" checked>
+                    执行命令
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="get">
+                    读取原值
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="handoff_issue" checked>
+                    发交接码
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="rotation_plan">
+                    轮换计划
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="enroll-actions" value="rotation_apply">
+                    执行轮换
+                  </label>
                 </div>
               </div>
               <div id="agent-register-message" class="form-message"
                 aria-live="polite"></div>
               <button id="agent-register-button" class="button"
                 type="submit">
-                创建 Agent 凭证
+                生成接收码
               </button>
             </form>
           </div>
@@ -902,6 +935,11 @@
           </div>
         </div>
         <div style="margin-top: 22px">
+          <h3>待领取 Agent</h3>
+          <div id="agent-enrollment-list" class="agent-list"></div>
+          <div id="agent-enrollment-empty" class="empty hidden">
+            没有待领取的接收码。
+          </div>
           <h3>已登记 Agent</h3>
           <div id="agent-list" class="agent-list"></div>
           <div id="agent-empty" class="empty hidden">
@@ -1038,6 +1076,50 @@
       </section>
     </section>
   </main>
+
+  <dialog id="key-edit-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">Key 元数据</div>
+        <h2 id="key-edit-title">编辑 Key</h2>
+      </div>
+      <button id="key-edit-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p class="muted">
+        只修改名称、备注和环境变量，不会读取或替换 Key 值。
+      </p>
+      <form id="key-edit-form">
+        <div class="field">
+          <label for="key-edit-name">Key 名称</label>
+          <input id="key-edit-name" required maxlength="64"
+            autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="key-edit-label">备注</label>
+          <input id="key-edit-label" maxlength="128"
+            autocomplete="off" placeholder="例如 生产环境">
+        </div>
+        <div class="field">
+          <label for="key-edit-env">环境变量</label>
+          <input id="key-edit-env" maxlength="128"
+            autocomplete="off" spellcheck="false"
+            placeholder="留空表示移除绑定">
+        </div>
+        <div id="key-edit-message" class="form-message" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button id="key-edit-cancel" class="button secondary" type="button">
+            取消
+          </button>
+          <button id="key-edit-submit" class="button" type="submit">
+            保存修改
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <dialog id="rotation-dialog">
     <div class="dialog-head">
@@ -1265,6 +1347,7 @@
       issuedCode: null,
       issuedAgentCredential: null,
       editingGroup: null,
+      editingKey: null,
       busy: false
     };
 
@@ -1302,6 +1385,9 @@
       agentClearButton: document.getElementById("agent-clear-button"),
       agentList: document.getElementById("agent-list"),
       agentEmpty: document.getElementById("agent-empty"),
+      enrollGroup: document.getElementById("enroll-group"),
+      agentEnrollmentList: document.getElementById("agent-enrollment-list"),
+      agentEnrollmentEmpty: document.getElementById("agent-enrollment-empty"),
       addForm: document.getElementById("add-form"),
       addButton: document.getElementById("add-button"),
       addMessage: document.getElementById("add-message"),
@@ -1323,6 +1409,15 @@
       auditList: document.getElementById("audit-list"),
       auditEmpty: document.getElementById("audit-empty"),
       databasePath: document.getElementById("database-path"),
+      keyEditDialog: document.getElementById("key-edit-dialog"),
+      keyEditForm: document.getElementById("key-edit-form"),
+      keyEditName: document.getElementById("key-edit-name"),
+      keyEditLabel: document.getElementById("key-edit-label"),
+      keyEditEnv: document.getElementById("key-edit-env"),
+      keyEditMessage: document.getElementById("key-edit-message"),
+      keyEditSubmit: document.getElementById("key-edit-submit"),
+      keyEditCancel: document.getElementById("key-edit-cancel"),
+      keyEditClose: document.getElementById("key-edit-close"),
       rotationDialog: document.getElementById("rotation-dialog"),
       rotationTitle: document.getElementById("rotation-title"),
       rotationCopy: document.getElementById("rotation-copy"),
@@ -1696,6 +1791,7 @@
     function renderAccessControls(summary) {
       const groups = summary.groups || [];
       const agents = summary.agents || [];
+      const enrollments = summary.agent_enrollments || [];
       const editingGroup = state.editingGroup
         ? groups.find(group => group.name === state.editingGroup)
         : null;
@@ -1719,6 +1815,14 @@
           `).join("")
         : `<div class="empty">先添加 Key，才能创建授权组。</div>`;
       elements.groupSave.disabled = !summary.keys.length;
+
+      elements.enrollGroup.innerHTML = groups.length
+        ? groups.map(group => `
+            <option value="${escapeHtml(group.name)}">
+              ${escapeHtml(group.name)} · ${group.key_count} 个 Key
+            </option>
+          `).join("")
+        : `<option value="">先创建授权组</option>`;
 
       elements.groupEmpty.classList.toggle(
         "hidden",
@@ -1766,6 +1870,40 @@
       elements.authorizeGroup.disabled = !agents.length || !groups.length;
       elements.agentAuthorizeButton.disabled = !agents.length || !groups.length;
       elements.agentClearButton.disabled = !agents.length;
+
+      const pendingEnrollments = enrollments.filter(
+        item => item.status === "pending"
+      );
+      elements.agentEnrollmentEmpty.classList.toggle(
+        "hidden",
+        Boolean(pendingEnrollments.length)
+      );
+      elements.agentEnrollmentList.innerHTML = pendingEnrollments.map(item => `
+        <div class="agent-item">
+          <div class="item-head">
+            <div>
+              <strong>${escapeHtml(item.agent_name)}</strong>
+              <div class="muted small">
+                ${escapeHtml(item.group_name || item.scope_value)} ·
+                ${escapeHtml(item.allowed_actions.join(", "))} ·
+                到期 ${escapeHtml(formatDate(item.expires_at))}
+              </div>
+            </div>
+            <span class="status">待领取</span>
+            <button class="button ghost" type="button"
+              data-revoke-enrollment="${escapeHtml(item.enrollment_id)}">
+              作废
+            </button>
+          </div>
+        </div>
+      `).join("");
+      elements.agentEnrollmentList
+        .querySelectorAll("button[data-revoke-enrollment]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            revokeAgentEnrollment(button.dataset.revokeEnrollment);
+          });
+        });
 
       elements.agentEmpty.classList.toggle(
         "hidden",
@@ -1909,6 +2047,10 @@
                     data-handoff-id="${escapeHtml(item.key_id)}">
                     申请交接码
                   </button>
+                  <button class="button ghost" type="button"
+                    data-edit-key="${escapeHtml(item.key_id)}">
+                    编辑
+                  </button>
                 </div>
               </td>
             </tr>
@@ -2007,6 +2149,16 @@
               candidate => candidate.key_id === button.dataset.handoffId
             );
             if (item) openHandoffDialog(item);
+          });
+        });
+      elements.keyRows
+        .querySelectorAll("button[data-edit-key]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            const item = state.summary.keys.find(
+              candidate => candidate.key_id === button.dataset.editKey
+            );
+            if (item) openKeyEditDialog(item);
           });
         });
       elements.handoffRows
@@ -2166,6 +2318,10 @@
       event.preventDefault();
       if (state.busy) return;
       const name = elements.agentName.value.trim();
+      const groupName = elements.enrollGroup.value;
+      const actions = [
+        ...document.querySelectorAll("input[name=enroll-actions]:checked")
+      ].map(input => input.value);
       if (!name) {
         setMessage(
           elements.agentRegisterMessage,
@@ -2174,26 +2330,39 @@
         );
         return;
       }
+      if (!groupName || !actions.length) {
+        setMessage(
+          elements.agentRegisterMessage,
+          "请选择授权组并至少选择一项操作。",
+          "error"
+        );
+        return;
+      }
       state.busy = true;
       elements.agentRegisterButton.disabled = true;
-      elements.agentRegisterButton.textContent = "正在创建…";
+      elements.agentRegisterButton.textContent = "正在生成接收码…";
       setMessage(
         elements.agentRegisterMessage,
-        "正在生成本机 Agent 凭证。"
+        "正在生成本机 Agent 接收码。"
       );
       try {
-        const result = await api("/api/agents/register", {
+        const result = await api("/api/agents/enrollments", {
           method: "POST",
-          body: { name }
+          body: {
+            agent_name: name,
+            group_name: groupName,
+            allowed_actions: actions,
+            ttl_seconds: 600
+          }
         });
-        state.issuedAgentCredential = result.credential;
+        state.issuedAgentCredential = result.receive_code;
         elements.agentCredentialCopy.textContent =
-          `${result.agent.name} 的 Agent 凭证只显示这一次。`;
-        elements.agentCredentialValue.value = result.credential;
+          `${result.enrollment.agent_name} 的接收码只显示一次，10 分钟内有效。`;
+        elements.agentCredentialValue.value = result.receive_code;
         elements.agentName.value = "";
         setMessage(
           elements.agentRegisterMessage,
-          `${result.agent.name} 已登记。`,
+          "接收码已生成，请让 Agent 用受保护输入兑换。",
           "success"
         );
         elements.agentCredentialDialog.showModal();
@@ -2210,7 +2379,7 @@
       } finally {
         state.busy = false;
         elements.agentRegisterButton.disabled = false;
-        elements.agentRegisterButton.textContent = "创建 Agent 凭证";
+        elements.agentRegisterButton.textContent = "生成接收码";
       }
     }
 
@@ -2230,7 +2399,7 @@
           helper.remove();
           if (!copied) throw new Error("copy rejected");
         }
-        showToast("Agent 凭证已复制");
+        showToast("接收码已复制");
       } catch (_error) {
         showToast("浏览器拒绝复制，请手动选择文本", true);
       }
@@ -2241,6 +2410,80 @@
       elements.agentCredentialCopy.textContent = "";
       state.issuedAgentCredential = null;
       elements.agentCredentialDialog.close();
+    }
+
+    async function revokeAgentEnrollment(enrollmentId) {
+      if (!enrollmentId || state.busy) return;
+      if (!window.confirm("作废这个待领取接收码？")) return;
+      state.busy = true;
+      try {
+        await api("/api/agents/enrollments/revoke", {
+          method: "POST",
+          body: { enrollment_id: enrollmentId }
+        });
+        showToast("接收码已作废");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else showToast(error.message, true);
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    function openKeyEditDialog(item) {
+      state.editingKey = item;
+      elements.keyEditName.value = item.key_name || "";
+      elements.keyEditLabel.value = item.label || "";
+      const bindings = (item.bindings || [])
+        .filter(binding => binding.binding_type === "environment")
+        .map(binding => binding.env_var);
+      elements.keyEditEnv.value = bindings[0] || "";
+      setMessage(elements.keyEditMessage, "");
+      elements.keyEditDialog.showModal();
+    }
+
+    function closeKeyEditDialog() {
+      if (state.busy) return;
+      state.editingKey = null;
+      elements.keyEditName.value = "";
+      elements.keyEditLabel.value = "";
+      elements.keyEditEnv.value = "";
+      elements.keyEditMessage.textContent = "";
+      elements.keyEditDialog.close();
+    }
+
+    async function updateKeyMetadata(event) {
+      event.preventDefault();
+      if (state.busy || !state.editingKey) return;
+      const body = {
+        selector: state.editingKey.key_id,
+        key_name: elements.keyEditName.value.trim(),
+        label: elements.keyEditLabel.value.trim(),
+        env_var: elements.keyEditEnv.value.trim()
+      };
+      if (!body.key_name) {
+        setMessage(elements.keyEditMessage, "请填写 Key 名称。", "error");
+        return;
+      }
+      state.busy = true;
+      elements.keyEditSubmit.disabled = true;
+      setMessage(elements.keyEditMessage, "正在保存 Key 元数据。");
+      try {
+        await api("/api/keys/update", {
+          method: "POST",
+          body
+        });
+        showToast("Key 元数据已更新");
+        closeKeyEditDialog();
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else setMessage(elements.keyEditMessage, error.message, "error");
+      } finally {
+        state.busy = false;
+        elements.keyEditSubmit.disabled = false;
+      }
     }
 
     async function authorizeAgent(event) {
@@ -2724,6 +2967,13 @@
     elements.agentCredentialDialog.addEventListener("cancel", event => {
       event.preventDefault();
       closeAgentCredentialDialog();
+    });
+    elements.keyEditForm.addEventListener("submit", updateKeyMetadata);
+    elements.keyEditCancel.addEventListener("click", closeKeyEditDialog);
+    elements.keyEditClose.addEventListener("click", closeKeyEditDialog);
+    elements.keyEditDialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      closeKeyEditDialog();
     });
     elements.addForm.addEventListener("submit", addKey);
     elements.providerId.addEventListener("change", () => {

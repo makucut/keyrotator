@@ -55,6 +55,19 @@ The scope may cover a personal key set, a Provider family, a project, all
 managed keys, or, in the `0.4.0` source candidate, a named page-created key
 group. Group membership changes take effect on the next request.
 
+The preferred page flow issues a short-lived one-time receive code instead of
+showing the fixed credential. The Agent redeems it with protected stdin and a
+dedicated output descriptor:
+
+```bash
+keyrotator agents redeem \
+  --receive-code-stdin \
+  --credential-fd <credential-fd>
+```
+
+The receive code is sensitive until redeemed or expired. Never put it in argv,
+chat, logs, repositories, or task records.
+
 Normal requests submit only the credential and selector. An Agent must never
 submit, choose, override, or widen its scope. Scope changes require human
 authorization and audit.

@@ -54,6 +54,11 @@ Before a release:
   reserved operator-page namespace.
 - Operator-page registration of fixed Agent credentials and whole-group
   authorization with explicit replacement semantics.
+- Short-lived one-time Agent receive codes. A pending enrollment binds one
+  named Agent to one group policy; `agents redeem` delivers the fixed
+  credential to a dedicated descriptor without showing it in terminal output.
+- Operator-page editing of key names, labels, and local environment-variable
+  bindings without reading or replacing key values.
 - Group deletion revokes policies scoped to that group; membership changes take
   effect on the next Agent request.
 
@@ -65,6 +70,8 @@ Before a release:
   management key is stored.
 - Agent credentials remain salt/hash records; management keys and key values
   remain outside SQLite, audit records, argv, and logs.
+- Agent receive codes are stored only as hashes, expire by default after ten
+  minutes, and cannot be reused after redemption.
 
 ## [0.3.0] - 2026-12-09
 

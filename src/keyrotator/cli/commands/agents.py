@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import IO, Any, Mapping, Sequence
 
 from keyrotator.auth.agents import AgentService
+from keyrotator.auth.enrollments import (
+    AgentEnrollmentCodeInvalidError,
+    AgentEnrollmentService,
+)
 from keyrotator.auth.credentials import (
     CredentialSinkRequiredError,
     validate_credential_output_fd,
@@ -146,6 +150,19 @@ def _build_parser(prog: str) -> argparse.ArgumentParser:
     policy_set.add_argument("agent")
     _add_policy_options(policy_set, allow_clear=True)
     _add_common_options(policy_set)
+
+    redeem = subparsers.add_parser(
+        "redeem",
+        help="redeem a receive code and receive one fixed credential",
+    )
+    redeem.add_argument(
+        "--receive-code-stdin",
+        action="store_true",
+        required=True,
+        help="read the receive code from stdin",
+    )
+    _add_credential_fd(redeem)
+    _add_common_options(redeem)
     return parser
 
 
@@ -476,6 +493,57 @@ def _action_name(args: argparse.Namespace) -> str:
     return f"agents.{args.agents_command}"
 
 
+def _redeem(
+    args: argparse.Namespace,
+    *,
+    state_database: Path,
+    stdin: IO[str],
+    stdout: IO[str],
+    stderr: IO[str],
+) -> int:
+    if args.credential_fd is None:
+        raise CredentialSinkRequiredError(
+            "--credential-fd is required to receive the fixed credential"
+        )
+    validate_credential_output_fd(args.credential_fd)
+    code = stdin.read(4097)
+    if len(code.encode("utf-8")) > 4096:
+        raise AgentEnrollmentCodeInvalidError(
+            "the agent receive code input is invalid"
+        )
+    enrollment_service = AgentEnrollmentService(state_database)
+    issued = enrollment_service.redeem(
+        code.strip(),
+        credential_sink=lambda credential: write_agent_credential_fd(
+            args.credential_fd,
+            credential,
+        ),
+    )
+    payload = {
+        "ok": True,
+        "agent": issued.agent.metadata(),
+        "rules": [rule.metadata() for rule in issued.rules],
+        "credential_delivery": {
+            "channel": f"fd:{args.credential_fd}",
+            "plaintext_in_output": False,
+            "receive_code_state": "redeemed",
+        },
+    }
+    if args.json:
+        _emit_json(payload, stream=stdout)
+    else:
+        print(
+            f"redeemed {issued.agent.agent_id} "
+            f"name={issued.agent.name}",
+            file=stdout,
+        )
+        print(
+            f"credential written to fd {args.credential_fd}",
+            file=stdout,
+        )
+    return 0
+
+
 def run_agents_command(
     argv: list[str],
     *,
@@ -496,6 +564,29 @@ def run_agents_command(
         args,
         state_database=state_database,
     )
+    if args.agents_command == "redeem":
+        try:
+            return _redeem(
+                args,
+                state_database=state_database,
+                stdin=active_stdin,
+                stdout=active_stdout,
+                stderr=active_stderr,
+            )
+        except (
+            KeyrotatorError,
+            OSError,
+            sqlite3.Error,
+            ValueError,
+        ) as error:
+            _emit_error(
+                error,
+                fallback="AGENT_RECEIVE_FAILED",
+                json_output=args.json,
+                stdout=active_stdout,
+                stderr=active_stderr,
+            )
+            return 1
     active_service = service or AgentService(state_database)
     action = _action_name(args)
     try:

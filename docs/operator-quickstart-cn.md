@@ -47,13 +47,34 @@ macOS 钥匙串。
 
 ## 3. 创建 Key 组和授权 Agent
 
-页面里的“Key 分组与 Agent 授权”区域有四步：
+页面里的“Key 分组与 Agent 授权”区域建议按这个顺序操作：
 
 1. 填一个组名称，勾选要放进这一组的 Key，然后点“保存授权组”。
-2. 填 Agent 名称，点“创建 Agent 凭证”。凭证只显示一次，复制后马上交给受委托
-   Agent；页面以后只显示这个 Agent 是否可授权。
-3. 在“授权 Agent 使用组”里选择 Agent、组和权限，然后点“保存授权”。
-4. Agent 用自己的固定凭证和精确 Key 名称访问组内 Key。
+2. 填 Agent 名称，选择授权组和权限，点“生成接收码”。接收码只显示一次，
+   默认 10 分钟有效，只能兑换一次。
+3. 把接收码交给 Agent。不要把它写进长期文件、聊天记录或任务说明。
+4. Agent 用下面的命令兑换。它自己的固定凭证只写入专用文件描述符，不会打印
+   到终端。以后页面只显示这个 Agent 是否可授权。
+
+Agent 侧兑换示例：
+
+```bash
+umask 077
+mkdir -p "$HOME/.config/keyrotator/agents"
+touch "$HOME/.config/keyrotator/agents/local-worker.credential"
+chmod 600 "$HOME/.config/keyrotator/agents/local-worker.credential"
+
+read -r -s "KEYROTATOR_RECEIVE_CODE?接收码（输入时不显示）: "
+printf '%s\n' "$KEYROTATOR_RECEIVE_CODE" |
+  keyrotator agents redeem \
+    --receive-code-stdin \
+    --credential-fd 3 \
+    3> "$HOME/.config/keyrotator/agents/local-worker.credential"
+unset KEYROTATOR_RECEIVE_CODE
+```
+
+如果 Agent 有自己的安全存储，就不要落到上面的示例文件；把专用文件描述符交给
+它自己的注入器即可。兑换后接收码立即作废。
 
 权限建议默认只保留“查看元数据”“执行命令”“发交接码”。除非任务确实需要读出
 原值，否则不要勾选“读取原值”。如果需要让它创建或执行轮换计划，再单独勾选对应
@@ -63,7 +84,7 @@ macOS 钥匙串。
 成员生效。清空授权或删除授权组会撤销对应 Agent 权限；删除组也会同时撤销指向
 这个组的授权规则。
 
-Agent 侧不需要逐个领取交接码。执行命令时优先使用：
+已领取凭证的 Agent 不需要逐个领取交接码。执行命令时优先使用：
 
 ```bash
 keyrotator exec \
@@ -88,6 +109,10 @@ keyrotator exec \
 OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。通过后，Key 内容
 直接写入 macOS 钥匙串，页面只保留名称、Provider、版本、额度、到期日等非敏感
 信息。
+
+已有 Key 行下方有“编辑”按钮，可修改 Key 名称、备注和本地环境变量。页面不会
+读取或替换 Key 值。改名后旧名称不再作为选择器；组授权和交接码仍绑定同一个
+Key ID，所以不会因此丢失授权。
 
 添加完成后，页面会出现：
 
@@ -188,4 +213,5 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。
-- 页面内管理 Key 设置、Key 组和 Agent 组授权属于 `0.4.0` source candidate。
+- 页面内管理 Key 设置、Key 组、Agent 接收码和 Key 元数据编辑属于 `0.4.0`
+  source candidate。

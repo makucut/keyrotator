@@ -367,6 +367,7 @@ class AgentCliTests(unittest.TestCase):
             ["policy", "--help"],
             ["policy", "show", "--help"],
             ["policy", "set", "--help"],
+            ["redeem", "--help"],
         )
         for argv in commands:
             with self.subTest(argv=argv):

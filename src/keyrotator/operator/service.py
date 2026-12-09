@@ -21,6 +21,11 @@ from keyrotator.auth.human import (
     HumanAuthenticationResult,
     MacLocalAuthenticationAuthenticator,
 )
+from keyrotator.auth.enrollments import (
+    AgentEnrollmentService,
+    AgentEnrollmentInvalidError,
+    AgentEnrollmentUsedError,
+)
 from keyrotator.auth.session import HumanSession, SessionManager
 from keyrotator.errors import (
     AuthorizationRequiredError,
@@ -45,6 +50,7 @@ from keyrotator.rotation.backends import (
 from keyrotator.state.audit import AuditService, append_event
 from keyrotator.state.db import database_connection
 from keyrotator.state.handoff import HandoffCodeRepository
+from keyrotator.state.agents import AgentNameConflictError
 from keyrotator.state.migrate import default_database_path, initialize_database
 from keyrotator.state.schema import metadata_json
 
@@ -216,6 +222,7 @@ class LocalOperatorService:
         rotation_service: RotationProtocol | None = None,
         handoff_service: HandoffProtocol | None = None,
         group_service: KeyGroupService | None = None,
+        enrollment_service: AgentEnrollmentService | None = None,
         platform_name: str | None = None,
         clock: Callable[[], datetime] | None = None,
         session_ttl_seconds: int = 15 * 60,
@@ -278,6 +285,10 @@ class LocalOperatorService:
             clock=clock,
         )
         self.group_service = group_service or KeyGroupService(
+            self.database_path,
+            clock=clock,
+        )
+        self.enrollment_service = enrollment_service or AgentEnrollmentService(
             self.database_path,
             clock=clock,
         )
@@ -568,6 +579,15 @@ class LocalOperatorService:
             "keys": safe_keys,
             "groups": self.group_service.list_groups(),
             "agents": self.group_service.list_agents(),
+            "agent_enrollments": [
+                {
+                    **enrollment.metadata(now=self.now()),
+                    "group_name": self._public_group_name(
+                        enrollment.scope_value
+                    ),
+                }
+                for enrollment in self.enrollment_service.list()
+            ],
             "handoff_codes": handoff_codes,
             "audit": audit_events,
             "secret_values": "never_returned",
@@ -755,6 +775,93 @@ class LocalOperatorService:
             "ok": True,
             **self.group_service.register_agent(name=name),
         }
+
+    def create_agent_enrollment(
+        self,
+        token: str | None,
+        *,
+        agent_name: object,
+        group_name: object,
+        allowed_actions: object,
+        ttl_seconds: object = 600,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if (
+            not isinstance(agent_name, str)
+            or not isinstance(group_name, str)
+            or not isinstance(allowed_actions, list)
+            or not isinstance(ttl_seconds, int)
+        ):
+            raise OperatorInputInvalidError("agent enrollment input is invalid")
+        clean_group = group_name.strip()
+        groups = {
+            group["name"]: group for group in self.group_service.list_groups()
+        }
+        if clean_group not in groups:
+            raise OperatorInputInvalidError(
+                "the selected key group does not exist"
+            )
+        try:
+            issued = self.enrollment_service.create(
+                agent_name=agent_name,
+                scope_type="project",
+                scope_value=f"operator-group:{clean_group}",
+                allowed_actions=[str(value) for value in allowed_actions],
+                ttl_seconds=ttl_seconds,
+            )
+        except (
+            AgentEnrollmentInvalidError,
+            AgentNameConflictError,
+            AgentEnrollmentUsedError,
+        ) as error:
+            raise OperatorInputInvalidError(error.message) from None
+        return {
+            "ok": True,
+            "enrollment": {
+                **issued.enrollment.metadata(now=self.now()),
+                "group_name": clean_group,
+            },
+            "receive_code": issued.receive_code,
+            "receive_code_delivery": {
+                "state": "shown-once",
+                "included_in_history": False,
+            },
+            "secret_values": "show-once",
+        }
+
+    def revoke_agent_enrollment(
+        self,
+        token: str | None,
+        *,
+        enrollment_id: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(enrollment_id, str):
+            raise OperatorInputInvalidError("agent enrollment input is invalid")
+        try:
+            enrollment = self.enrollment_service.revoke(
+                enrollment_id=enrollment_id,
+            )
+        except (
+            AgentEnrollmentInvalidError,
+            AgentEnrollmentUsedError,
+        ) as error:
+            raise OperatorInputInvalidError(error.message) from None
+        return {
+            "ok": True,
+            "enrollment": {
+                **enrollment.metadata(now=self.now()),
+                "group_name": self._public_group_name(enrollment.scope_value),
+            },
+            "secret_values": "never_returned",
+        }
+
+    @staticmethod
+    def _public_group_name(scope_value: str) -> str | None:
+        prefix = "operator-group:"
+        if not scope_value.startswith(prefix):
+            return None
+        return scope_value[len(prefix):] or None
 
     def authorize_agent_group(
         self,
@@ -996,6 +1103,169 @@ class LocalOperatorService:
                     and clean_provider == "openrouter"
                     and self.management_key_store.source() is not None
                 ),
+            },
+            "secret_values": "never_returned",
+        }
+
+    def update_key_metadata(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        key_name: object,
+        label: object,
+        env_var: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selector_text = selector.strip() if isinstance(selector, str) else ""
+        if not selector_text:
+            raise OperatorInputInvalidError("select one key")
+        try:
+            selected = KeyResolver(self.database_path).resolve(selector_text)
+        except KeyNotAvailableError:
+            raise OperatorInputInvalidError("the selected key is unavailable") from None
+        if not isinstance(key_name, str) or not isinstance(label, str) or not isinstance(env_var, str):
+            raise OperatorInputInvalidError("key edit input is invalid")
+        clean_name = self._key_name(key_name)
+        clean_label = label.strip()[:128] or clean_name
+        clean_env = self._environment_binding(env_var)
+        timestamp = _timestamp(self.now())
+        initialize_database(self.database_path)
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    row = connection.execute(
+                        """
+                        SELECT key_id, key_name, metadata_json
+                        FROM keys
+                        WHERE key_id = ?
+                        """,
+                        (selected.key_id,),
+                    ).fetchone()
+                    if row is None:
+                        raise OperatorInputInvalidError(
+                            "the selected key is unavailable"
+                        )
+                    metadata = _json_object(str(row["metadata_json"]))
+                    metadata["label"] = clean_label
+                    aliases = metadata.get("aliases")
+                    if not isinstance(aliases, list):
+                        aliases = []
+                    metadata["aliases"] = aliases
+                    connection.execute(
+                        """
+                        UPDATE keys
+                        SET key_name = ?, metadata_json = ?
+                        WHERE key_id = ?
+                        """,
+                        (
+                            clean_name,
+                            metadata_json(metadata),
+                            selected.key_id,
+                        ),
+                    )
+                    binding = connection.execute(
+                        """
+                        SELECT binding_id, env_var
+                        FROM key_bindings
+                        WHERE key_id = ?
+                          AND binding_type = 'environment'
+                          AND target_name = 'local'
+                          AND enabled = 1
+                        ORDER BY binding_id
+                        LIMIT 1
+                        """,
+                        (selected.key_id,),
+                    ).fetchone()
+                    if clean_env:
+                        conflict = connection.execute(
+                            """
+                            SELECT 1
+                            FROM key_bindings
+                            WHERE key_id != ?
+                              AND binding_type = 'environment'
+                              AND target_name = 'local'
+                              AND env_var = ?
+                              AND enabled = 1
+                            """,
+                            (selected.key_id, clean_env),
+                        ).fetchone()
+                        if conflict is not None:
+                            raise OperatorKeyConflictError(
+                                "another key already uses this environment variable"
+                            )
+                        if binding is None:
+                            connection.execute(
+                                """
+                                INSERT INTO key_bindings (
+                                    binding_id, key_id, binding_type,
+                                    target_name, env_var, enabled
+                                )
+                                VALUES (?, ?, 'environment', 'local', ?, 1)
+                                """,
+                                (
+                                    f"binding_{secrets.token_hex(8)}",
+                                    selected.key_id,
+                                    clean_env,
+                                ),
+                            )
+                        elif str(binding["env_var"]) != clean_env:
+                            connection.execute(
+                                """
+                                UPDATE key_bindings
+                                SET env_var = ?
+                                WHERE binding_id = ?
+                                """,
+                                (clean_env, str(binding["binding_id"])),
+                            )
+                    elif binding is not None:
+                        connection.execute(
+                            "DELETE FROM key_bindings WHERE binding_id = ?",
+                            (str(binding["binding_id"]),),
+                        )
+                    old_env = (
+                        str(binding["env_var"])
+                        if binding is not None
+                        else None
+                    )
+                    append_event(
+                        connection,
+                        occurred_at=timestamp,
+                        actor_type="human",
+                        actor_id="local-user",
+                        action="key.metadata.update",
+                        result="success",
+                        key_id=selected.key_id,
+                        metadata={
+                            "name_changed": clean_name != row["key_name"],
+                            "environment_changed": clean_env != old_env,
+                        },
+                    )
+                    connection.commit()
+                except sqlite3.IntegrityError:
+                    connection.rollback()
+                    raise OperatorKeyConflictError(
+                        "a key with this name already exists"
+                    ) from None
+                except Exception:
+                    connection.rollback()
+                    raise
+        except OperatorInputInvalidError:
+            raise
+        except OperatorKeyConflictError:
+            raise
+        except (OSError, sqlite3.Error, ValueError):
+            raise OperatorInputInvalidError(
+                "the key could not be updated"
+            ) from None
+        return {
+            "ok": True,
+            "key": {
+                "key_id": selected.key_id,
+                "key_name": clean_name,
+                "label": clean_label,
+                "env_var": clean_env,
             },
             "secret_values": "never_returned",
         }

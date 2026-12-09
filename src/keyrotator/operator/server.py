@@ -387,6 +387,9 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/keys":
             self._add_key(service, token, payload)
             return
+        if path == "/api/keys/update":
+            self._update_key(service, token, payload)
+            return
         if path == "/api/rotation/plan":
             self._plan(service, token, payload)
             return
@@ -419,6 +422,12 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/agents/register":
             self._register_agent(service, token, payload)
+            return
+        if path == "/api/agents/enrollments":
+            self._create_agent_enrollment(service, token, payload)
+            return
+        if path == "/api/agents/enrollments/revoke":
+            self._revoke_agent_enrollment(service, token, payload)
             return
         if path == "/api/agents/authorize":
             self._authorize_agent(service, token, payload)
@@ -511,6 +520,32 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             )
             return
         self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _update_key(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.update_key_metadata(
+                    token,
+                    selector=payload.get("selector"),
+                    key_name=payload.get("key_name"),
+                    label=payload.get("label"),
+                    env_var=payload.get("env_var", ""),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("key metadata update failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
 
     def _plan(
         self,
@@ -767,6 +802,58 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             )
             return
         self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _create_agent_enrollment(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        ttl = payload.get("ttl_seconds", 600)
+        try:
+            with self.operator_server.write_lock:
+                result = service.create_agent_enrollment(
+                    token,
+                    agent_name=payload.get("agent_name"),
+                    group_name=payload.get("group_name"),
+                    allowed_actions=payload.get("allowed_actions"),
+                    ttl_seconds=(
+                        ttl if isinstance(ttl, int) else 600
+                    ),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent enrollment failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _revoke_agent_enrollment(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.revoke_agent_enrollment(
+                    token,
+                    enrollment_id=payload.get("enrollment_id"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent enrollment revocation failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
 
     def _authorize_agent(
         self,
