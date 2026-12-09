@@ -22,13 +22,14 @@ The wheel no longer contains Makucut deployment logic. The independent
 
 ## Current Status
 
-The `0.2.0` release implements Contract v1 core access: metadata-only
+The `0.2.1` release implements Contract v1 core access: metadata-only
 inventory, local human authentication, fixed Agent credentials and stored
 scopes, exact key selectors, single-key handoff codes, secure `exec`, direct
 `get`, and metadata-only audit.
 
-Provider migrations and rotation state-machine work remain separate. The old
-Makucut command surface is a migration shim, not a compatibility runtime.
+Provider migrations and rotation state-machine work remain separate. Removed
+Makucut deployment command names return a stable replacement diagnostic; no
+legacy deployment runtime is shipped.
 
 ## Command Ownership
 
@@ -53,7 +54,7 @@ Build and install when a persistent user-level command is needed:
 
 ```bash
 uv build --wheel
-uv tool install dist/keyrotator-0.2.0-py3-none-any.whl
+uv tool install dist/keyrotator-0.2.1-py3-none-any.whl
 keyrotator --version
 ```
 
@@ -136,13 +137,12 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-The current suite contains 137 tests.
+The current suite contains 158 tests.
 
 ## Project Structure
 
 ```
 src/keyrotator/          Generic CLI, access, policy, state, and audit SDK
-src/makucut_keys/        Source-only migration shim; excluded from the wheel
 skills/                  Agent no-secret skill source
 config/                  Bootstrap examples
 docs/                    Architecture, operations, product contract, and status

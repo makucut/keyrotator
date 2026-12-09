@@ -437,7 +437,7 @@ class InstalledGenericContractTests(unittest.TestCase):
     def test_installed_version_profile_and_stable_profile_failures(self) -> None:
         version = self.run_cli(["--version"])
         self.assertEqual((version.returncode, version.stderr), (0, ""))
-        self.assertEqual(version.stdout.strip(), "keyrotator 0.2.0")
+        self.assertEqual(version.stdout.strip(), "keyrotator 0.2.1")
 
         described = self.invoke_json(
             [

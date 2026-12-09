@@ -12,15 +12,11 @@ RESOURCE_PACKAGE = "keyrotator.resources"
 
 SKILL_RESOURCE = "skills/keyrotator-secrets/SKILL.md"
 REGISTRY_RESOURCE = "examples/rotation-registry.example.json"
-ASSET_REGISTRY_RESOURCE = "examples/asset-registry.json"
-CLOUDFLARE_POLICY_RESOURCE = "cloudflare/workers-ai-policy.json"
 SCHEMA_RESOURCE = "schema.json"
 
 REQUIRED_RESOURCES = (
     SKILL_RESOURCE,
     REGISTRY_RESOURCE,
-    ASSET_REGISTRY_RESOURCE,
-    CLOUDFLARE_POLICY_RESOURCE,
     SCHEMA_RESOURCE,
 )
 

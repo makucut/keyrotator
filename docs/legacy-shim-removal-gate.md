@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: evidence complete; removal is not authorized or executed by this task.
+Status: evidence complete; removal approved and executed in keyrotator `0.2.1`.
 
 ## Decision Request
 
@@ -15,8 +15,9 @@ has installed metadata-only migration coverage in the independent package.
 The separate task must still obtain explicit human approval before changing
 the release.
 
-This task does not remove `src/makucut_keys/`, change versions, build a release,
-push, publish, deploy, or create the follow-up release task.
+The approved follow-up removed `src/makucut_keys/` and released it as the
+source-only shim removal in keyrotator `0.2.1`. No push, publish, or deploy is
+part of this repository record.
 
 ## Baselines
 
@@ -340,7 +341,7 @@ from a source copy outside the checkout with `PYTHONPATH` removed.
 Command:
 
 ```bash
-cd /Users/jacobcy/keyrotator
+cd <keyrotator-checkout>
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src \
   python3.13 -W error::ResourceWarning \
   -m unittest discover -s tests -v
@@ -373,7 +374,7 @@ Result: wheel and sdist both built successfully.
 Command:
 
 ```bash
-cd /Users/jacobcy/makucut-keys
+cd <makucut-keys-checkout>
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src \
   .venv/bin/python -W error::ResourceWarning \
   -m unittest discover -s tests -v

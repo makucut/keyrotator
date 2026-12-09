@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keyrotator"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local API key rotation, backup, and no-secret agent access for macOS"
 readme = "README.md"
 license = "MIT"
@@ -24,8 +24,6 @@ include = ["keyrotator*"]
 [tool.setuptools.package-data]
 "keyrotator.resources" = [
     "schema.json",
-    "cloudflare/*.json",
-    "examples/asset-registry.json",
     "examples/bootstrap.json",
     "examples/rotation-registry.example.json",
     "skills/keyrotator-secrets/*.md",

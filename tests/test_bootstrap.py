@@ -114,5 +114,5 @@ class BootstrapTests(unittest.TestCase):
                 check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "keyrotator 0.2.0")
+        self.assertEqual(result.stdout.strip(), "keyrotator 0.2.1")
 
