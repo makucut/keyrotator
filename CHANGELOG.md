@@ -4,12 +4,12 @@ All notable changes to keyrotator are recorded here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
 versioning as defined below.
 
-The reviewed `v0.2.1` release is published on GitHub and PyPI. Entries
+The reviewed `v0.3.0` release is published on GitHub and PyPI. Entries
 describe tagged source baselines and released artifacts.
 
-The reviewed `v0.2.1` source release is published at
-[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.2.1)
-and [PyPI](https://pypi.org/project/keyrotator/0.2.1/).
+The reviewed `v0.3.0` source release is published at
+[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.3.0)
+and [PyPI](https://pypi.org/project/keyrotator/0.3.0/).
 
 ## Versioning Policy
 
@@ -42,7 +42,7 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-09
 
 ### Added
 
@@ -63,7 +63,7 @@ Before a release:
 - Rotation now uses the active Provider resource hash from
   `rotation_versions` instead of a synthetic local identifier.
 - Provider-backed rotations persist the new secret before local activation.
-- Package version is `0.3.0`; the latest published package remains `0.2.1`.
+- Package version and public release are `0.3.0`.
 
 ### Security
 
@@ -87,7 +87,8 @@ Before a release:
 - clean wheel/sdist build passed the artifact audit and includes the OpenRouter
   module and packaged Skill.
 - One real OpenRouter Management API rotation passed. No completion or other
-  billable inference call, publication, tag, or deployment occurred.
+  billable inference call or deployment occurred. The reviewed source was
+  published as the `v0.3.0` GitHub tag/release and PyPI wheel/sdist pair.
 
 ## [0.2.1] - 2026-12-09
 

@@ -1,6 +1,6 @@
 # Keyrotator 本机页面快速指南
 
-这份指南对应 `0.3.0` source candidate 中的
+这份指南对应已发布的 `0.3.0` 中的
 `keyrotator operator serve`。旧的 Makucut 控制台不在当前 `main`，不要从历史
 提交恢复整套旧后台。
 
@@ -12,11 +12,16 @@
 
 ## 1. 打开页面
 
-在 macOS 本机仓库目录运行：
+在 macOS 本机运行：
 
 ```bash
-cd ~/keyrotator
-PYTHONPATH=src python3 -m keyrotator operator serve --open
+uvx keyrotator operator serve --open
+```
+
+需要固定版本时使用：
+
+```bash
+uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open
 ```
 
 没有使用 `--open` 时，手动访问终端打印的地址，默认是：
@@ -28,7 +33,7 @@ http://127.0.0.1:8765
 如果端口被占用，让系统自动选择端口：
 
 ```bash
-PYTHONPATH=src python3 -m keyrotator operator serve --port 0 --open
+uvx keyrotator operator serve --port 0 --open
 ```
 
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，
@@ -47,7 +52,7 @@ export KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 然后启动页面：
 
 ```bash
-PYTHONPATH=src python3 -m keyrotator operator serve --open
+uvx keyrotator operator serve --open
 ```
 
 管理 Key 只通过环境变量交给页面进程。不要把它放到命令参数、Git、任务记录、
@@ -169,5 +174,4 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。
-- 当前是 `0.3.0` source candidate；最新公开包仍是 `0.2.1`，所以暂时使用
-  上面的 checkout 启动方式。
+- 当前公开发布版本是 `0.3.0`。

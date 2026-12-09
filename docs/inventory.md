@@ -14,7 +14,7 @@ not enumerate secret values or consumer deployment targets.
 | Handoff code records | keyrotator | Hash and one-key binding metadata |
 | Handoff descriptions | keyrotator | Optional non-secret recipient guidance, separate from code hashes |
 | Audit events | keyrotator | Metadata-only, append-only |
-| Rotation plan/apply records | keyrotator | Synthetic test backend plus OpenRouter adapter in the 0.3.0 source candidate |
+| Rotation plan/apply records | keyrotator | Synthetic test backend plus packaged OpenRouter adapter |
 | `makucut-keys` console entry | makucut-keys | Independent package |
 | Makucut manifests and sinks | makucut-keys | Never imported by keyrotator |
 

@@ -17,7 +17,7 @@ to the independent `makucut-keys` package.
 
 ## Current Status
 
-Version `0.3.0` release candidate implements:
+Version `0.3.0` implements:
 
 - metadata-only `inventory` and `which`
 - local human authentication for privileged operations
@@ -33,9 +33,9 @@ Version `0.3.0` release candidate implements:
 - a Chinese loopback-only operator page for key intake, due dates, standby
   values, OpenRouter rotation, and described handoff codes
 
-The latest published package remains `0.2.1`. OpenRouter is the first real
-Provider adapter in the `0.3.0` source candidate and has passed a zero-cost live
-rotation check. Additional Providers and packaged release work remain separate.
+`0.3.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
+adapter and has passed a zero-cost live rotation check. Additional Providers
+remain separate.
 
 See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
 history.
@@ -55,20 +55,20 @@ uvx --from . keyrotator --help
 From a released package, pin the exact version:
 
 ```bash
-uvx --from 'keyrotator==0.2.1' keyrotator --version
+uvx --from 'keyrotator==0.3.0' keyrotator --version
 ```
 
 The reviewed GitHub source release is also available:
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.2.1' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.3.0' \
   keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.2.1'
+uv tool install 'keyrotator==0.3.0'
 keyrotator --version
 ```
 
@@ -78,13 +78,12 @@ Local development can also use:
 ./bin/keyrotator --version
 ```
 
-## Local Operator Page
+## Human Operator Page
 
-The current source candidate can open a human-facing page:
+Open the published human-facing page with one command:
 
 ```bash
-cd ~/keyrotator
-PYTHONPATH=src python3 -m keyrotator operator serve --open
+uvx keyrotator operator serve --open
 ```
 
 The page binds only to `127.0.0.1` and requires Touch ID or the local Mac
@@ -93,8 +92,8 @@ password before writes. See the
 OpenRouter rotation, standby activation, due-date handling, and described
 handoff codes.
 
-`keyrotator operator` remains part of the `0.3.0` source candidate. The latest
-published `0.2.1` package does not include this page.
+For a reproducible install, use
+`uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open`.
 
 Build local artifacts:
 
@@ -117,7 +116,7 @@ After both packages are released, pin both versions:
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.2.1' \
+  --with 'keyrotator==0.3.0' \
   makucut-keys doctor --json
 ```
 

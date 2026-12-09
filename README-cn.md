@@ -10,7 +10,7 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 当前状态
 
-`0.3.0` release candidate 已实现：
+`0.3.0` 已实现：
 
 - metadata-only `inventory` 和 `which`
 - 敏感操作所需的本地人工认证
@@ -26,19 +26,17 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
   OpenRouter 自动轮换和带说明的交接码
 
-当前公开版本仍是 `0.2.1`。OpenRouter 是 `0.3.0` source candidate 的第一个
-真实 Provider adapter，并已完成零费用真实账户轮换验证；更多 Provider 和正式
-发布仍属于后续工作。
+`0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
+已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 本机图形页面
 
-当前 checkout 可以直接打开本机操作页面：
+公开版本可以用一条命令打开本机操作页面：
 
 ```bash
-cd ~/keyrotator
-PYTHONPATH=src python3 -m keyrotator operator serve --open
+uvx keyrotator operator serve --open
 ```
 
 页面只监听 `127.0.0.1`，敏感操作使用 Touch ID 或 Mac 密码确认。添加 Key、
@@ -47,8 +45,11 @@ PYTHONPATH=src python3 -m keyrotator operator serve --open
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
 
-`keyrotator operator` 仍属于 `0.3.0` source candidate。最新公开包 `0.2.1`
-不包含这个页面，因此现在请从 checkout 启动。
+需要固定版本时使用：
+
+```bash
+uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open
+```
 
 ## 安装与运行
 
@@ -65,20 +66,20 @@ uvx --from . keyrotator --help
 发布后固定版本：
 
 ```bash
-uvx --from 'keyrotator==0.2.1' keyrotator --version
+uvx --from 'keyrotator==0.3.0' keyrotator --version
 ```
 
 也可以使用已审阅的 GitHub source release：
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.2.1' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.3.0' \
   keyrotator --version
 ```
 
 高频使用：
 
 ```bash
-uv tool install 'keyrotator==0.2.1'
+uv tool install 'keyrotator==0.3.0'
 keyrotator --version
 ```
 
@@ -103,7 +104,7 @@ uvx --from /path/to/makucut-keys \
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.2.1' \
+  --with 'keyrotator==0.3.0' \
   makucut-keys doctor --json
 ```
 

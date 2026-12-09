@@ -5,10 +5,9 @@ Agent credentials, stored policy scopes, exact key selectors, single-key
 handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
 installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
 
-The current source candidate is `0.3.0`. The version in `pyproject.toml` and
-`src/keyrotator/__init__.py` must agree. The reviewed `0.2.1` release remains
-the latest published version on PyPI and GitHub until a separately authorized
-release occurs.
+The current released version is `0.3.0`. The version in `pyproject.toml` and
+`src/keyrotator/__init__.py` must agree. A later release requires separate
+human authorization.
 
 Makucut deployment manifests, target registries, secret sinks, and deployment
 plan/apply/rollback are owned by the independent `makucut-keys` package.

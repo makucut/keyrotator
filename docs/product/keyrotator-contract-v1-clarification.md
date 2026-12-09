@@ -1,6 +1,6 @@
 # Contract v1 Legacy Compatibility Clarification
 
-Status: approved 2026-12-09
+Status: approved and released in keyrotator 0.3.0
 
 This proposal addresses the P0 wording mismatch recorded as `KI-01`. It does
 not change the frozen [Contract v1](keyrotator-contract-v1.md) until the human
@@ -29,7 +29,8 @@ error behavior.
 - `tests/test_cli_compat.py` verifies the diagnostic and exit status.
 - `AGENTS.md` says the source-only shim must not be reintroduced.
 - `docs/legacy-shim-removal-gate.md` records the completed removal gate.
-- `keyrotator==0.2.1` was reviewed and published with the shim absent.
+- `keyrotator==0.2.1` and `keyrotator==0.3.0` were published with the shim
+  absent.
 
 ## Options
 
@@ -71,7 +72,5 @@ The proposed text:
 ## Approval
 
 The human owner approved the compatibility-preserving clarification and the
-exact replacement text on 2026-12-09. The decision authorizes this clarification
-to be committed and included in the next release candidate. Package publication,
-release tagging, deployment, and real Provider verification remain separate
-authorizations.
+exact replacement text on 2026-12-09. The clarification was included in the
+published `0.3.0` release. Deployment remains outside this decision.

@@ -33,13 +33,13 @@ uvx --from . keyrotator --help
 For a pinned release, use the exact package version:
 
 ```bash
-uvx --from 'keyrotator==0.2.1' keyrotator --version
+uvx --from 'keyrotator==0.3.0' keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.2.1'
+uv tool install 'keyrotator==0.3.0'
 keyrotator --version
 ```
 
@@ -47,10 +47,10 @@ See [deployment.md](deployment.md) for the combined `makucut-keys` command.
 
 ## Operator Page
 
-Start the loopback-only human surface from a checkout:
+Start the published loopback-only human surface:
 
 ```bash
-PYTHONPATH=src python3 -m keyrotator operator serve --open
+uvx keyrotator operator serve --open
 ```
 
 The page binds to `127.0.0.1` and requires a local human session before writes.

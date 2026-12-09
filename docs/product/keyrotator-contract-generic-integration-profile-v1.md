@@ -1,6 +1,6 @@
 # keyrotator Generic Integration Profile v1
 
-- Status: release candidate in keyrotator 0.3.0; fake-transport checks pass
+- Status: released in keyrotator 0.3.0; fake-transport checks pass
 - Profile: `generic-integration.v1`
 - Contract version: `1`
 - Contract revision: `2`

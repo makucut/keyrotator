@@ -4,15 +4,15 @@ Last updated: 2026-12-09
 
 ## Baseline
 
-- Source candidate: `0.3.0`, not yet published
+- Released version: `0.3.0`
 - Branch: `main`
 - Test baseline: 180 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
-- Public package publication: published to PyPI `0.2.1`
+- Public package publication: published to PyPI `0.3.0`
 - Remote handoff state: synchronized with `origin/main`
-- Reviewed source release: GitHub tag/release `v0.2.1`
-- PyPI release: `keyrotator==0.2.1`
+- Reviewed source release: GitHub tag/release `v0.3.0`
+- PyPI release: `keyrotator==0.3.0`
 
 ## Implemented
 
@@ -41,7 +41,7 @@ Last updated: 2026-12-09
   Provider adapters, and release hardening remain separate product work.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- The latest published package remains `0.2.1`; `0.3.0` has no release tag.
+- PyPI and GitHub release pins are aligned on `0.3.0`.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries

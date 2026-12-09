@@ -18,7 +18,7 @@ class GenericIntegrationProfileTests(unittest.TestCase):
     def test_profile_document_is_present(self) -> None:
         self.assertTrue(DOC.is_file())
         self.assertIn(
-            "Status: release candidate in keyrotator 0.3.0",
+            "Status: released in keyrotator 0.3.0",
             self.text,
         )
         self.assertIn("Contract revision: `2`", self.text)
