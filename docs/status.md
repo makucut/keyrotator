@@ -9,9 +9,10 @@ Last updated: 2026-12-09
 - Test baseline: 158 tests
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Public package publication: not performed
+- Public package publication: published to PyPI `0.2.1`
 - Remote handoff state: synchronized with `origin/main`
 - Reviewed source release: GitHub tag/release `v0.2.1`
+- PyPI release: `keyrotator==0.2.1`
 
 ## Implemented
 

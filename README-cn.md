@@ -45,7 +45,7 @@ uvx --from . keyrotator --help
 uvx --from 'keyrotator==0.2.1' keyrotator --version
 ```
 
-PyPI 发布前，可以使用已审阅的 GitHub source release：
+也可以使用已审阅的 GitHub source release：
 
 ```bash
 uvx --from 'git+https://github.com/makucut/keyrotator@v0.2.1' \

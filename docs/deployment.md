@@ -31,14 +31,14 @@ From a published package, pin the version:
 uvx --from 'keyrotator==0.2.1' keyrotator --version
 ```
 
-Use the reviewed GitHub release before PyPI publication:
+Use the reviewed GitHub source release when a tag-pinned source is preferred:
 
 ```bash
 uvx --from 'git+https://github.com/makucut/keyrotator@v0.2.1' \
   keyrotator --version
 ```
 
-Before a PyPI release, use a reviewed Git tag or commit:
+For a source-pinned release outside PyPI, use a reviewed Git tag or commit:
 
 ```bash
 uvx --from 'git+https://github.com/makucut/keyrotator@<tag-or-commit>' \

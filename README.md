@@ -53,7 +53,7 @@ From a released package, pin the exact version:
 uvx --from 'keyrotator==0.2.1' keyrotator --version
 ```
 
-The reviewed GitHub source release is available before the PyPI publication:
+The reviewed GitHub source release is also available:
 
 ```bash
 uvx --from 'git+https://github.com/makucut/keyrotator@v0.2.1' \

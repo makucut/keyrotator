@@ -6,7 +6,8 @@ handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
 installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
 
 The current package version is `0.2.1`. The version in `pyproject.toml` and
-`src/keyrotator/__init__.py` must agree.
+`src/keyrotator/__init__.py` must agree. The reviewed `0.2.1` release is
+published on PyPI and GitHub.
 
 Makucut deployment manifests, target registries, secret sinks, and deployment
 plan/apply/rollback are owned by the independent `makucut-keys` package.
