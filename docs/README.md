@@ -1,14 +1,24 @@
 # keyrotator documentation
 
-Start with:
+Start here:
 
-- [README](../README.md) for installation and the current command surface.
-- [Contract v1](product/keyrotator-contract-v1.md) for frozen generic CLI and
-  JSON behavior.
+- [README](../README.md) for installation, `uvx`, and the current command
+  surface.
+- [Goals](goals.md) for product scope and invariants.
+- [Operations](operations.md) for local workflows.
+- [Deployment](deployment.md) for local, pinned-release, and combined `uvx`
+  invocation.
+- [Inventory](inventory.md) for metadata and artifact ownership.
+- [Decisions](decisions.md) for durable architecture choices.
+- [Status](status.md) for the current baseline.
+- [Roadmap](status/roadmap.md) for remaining work.
+- [Known issues](status/known-issues.md) for risks and release blockers.
+- [Contract v1](product/keyrotator-contract-v1.md) for the frozen generic
+  contract.
 - [Generic integration profile](product/keyrotator-contract-generic-integration-profile-v1.md)
-  for the additive `generic-integration.v1` capability set.
-- [Operations](operations.md) for local verification and operator workflow.
-- [Status](status.md) for the current baseline and remaining work.
+  for the additive `generic-integration.v1` contract.
 
-Makucut deployment manifests, target registries, sink adapters, and deployment
-orchestration belong to the independent `makucut-keys` package.
+Makucut manifests, target registries, sink adapters, deployment orchestration,
+and Local Worker behavior belong to the independent `makucut-keys` project.
+This documentation set contains only the generic keyrotator product boundary
+and the installed-command integration contract.

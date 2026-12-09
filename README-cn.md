@@ -1,51 +1,86 @@
 # keyrotator
 
-`keyrotator` 是通用的本地 API Key 访问与生命周期基础设施。它通过固定 Agent
-凭证、服务端存储的 scope、精确 Key selector、单 Key handoff code、受保护的
-`get`/`exec` 和 metadata-only audit，让 Agent 在不接触明文 Key 的情况下工作。
+`keyrotator` 是本地 Key 生命周期与无明文访问基础设施。它为 Agent 提供固定
+凭证和服务端保存的 scope，解析精确 Key selector，签发单 Key handoff code，
+并提供受保护的 `get`、输出安全 `exec`、metadata-only audit 和 provider-
+agnostic rotation plan。
 
-Makucut 的 deployment manifest、target registry、secret sink 和
-plan/apply/verify/rollback 已由独立 `makucut-keys` 包负责。keyrotator 只保留
-通用能力，不重新吸收 Makucut deployment runtime。
+keyrotator 只安装 `keyrotator` 命令。Makucut 的 manifest、target registry、
+secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目。
 
 ## 当前状态
 
-`0.2.1` 实现 Contract v1 的核心访问面：
+`0.2.1` 已实现：
 
 - metadata-only `inventory` 和 `which`
-- fixed Agent credential 与 server-side policy scope
-- 单 Key handoff code
+- 敏感操作所需的本地人工认证
+- 固定 Agent 凭证与服务端 policy scope
+- 单 Key handoff code 和受保护交付通道
 - 受保护的 `get` 与输出泄漏防护的 `exec`
-- metadata-only audit
-- 通用数据库迁移
-- additive `generic-integration.v1` profile，包括 `contract describe` 与
-  provider-agnostic `rotate plan/apply`
+- metadata-only `audit`
+- SQLite schema migration 和通用 rotation plan 状态
+- `contract describe --profile generic-integration.v1 --json`
+- provider-agnostic `rotate plan` 和 `rotate apply`
 
-源码树中旧的 Makucut migration shim 已移除。旧 deployment command 名称仍会返回
-稳定诊断：
-
-```text
-MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED
-exit 69
-```
+真实 Provider adapter 尚未实现；当前 rotation backend 只有 synthetic
+fixture。
 
 ## 安装与运行
 
+仓库不再使用 bootstrap 脚本。临时执行使用 `uvx`，高频使用使用
+`uv tool install`。
+
+从 checkout 运行：
+
+```bash
+uvx --from . keyrotator --version
+uvx --from . keyrotator --help
+```
+
+发布后固定版本：
+
+```bash
+uvx --from 'keyrotator==0.2.1' keyrotator --version
+```
+
+高频使用：
+
+```bash
+uv tool install 'keyrotator==0.2.1'
+keyrotator --version
+```
+
+本地开发：
+
 ```bash
 ./bin/keyrotator --version
-uvx --from . keyrotator --version
 ```
 
-构建 wheel：
+## 与 makucut-keys 组合运行
+
+`makucut-keys` 的 adapter 默认执行 PATH 中的 `keyrotator`。把两者放进同一个
+临时 `uvx` 环境：
 
 ```bash
-uv build --wheel
-uv tool install dist/keyrotator-0.2.1-py3-none-any.whl
+uvx --from /path/to/makucut-keys \
+  --with /path/to/keyrotator \
+  makucut-keys doctor --json
 ```
+
+发布后：
+
+```bash
+uvx --from 'makucut-keys==0.1.0' \
+  --with 'keyrotator==0.2.1' \
+  makucut-keys doctor --json
+```
+
+`doctor` 中的 `keyrotator-cli` 必须为 `ok`。单独运行 `makucut-keys` 不会自动
+安装或 import keyrotator。
 
 ## Agent 使用
 
-人类先注册固定 Agent 凭证和 scope：
+人类先注册固定 Agent 凭证并分配长期 scope：
 
 ```bash
 keyrotator agents register opencode \
@@ -54,38 +89,107 @@ keyrotator agents register opencode \
   --credential-fd <credential-fd>
 ```
 
-Agent 只看到被授权的 metadata，并通过 `exec` 使用 Key：
+Agent 通过受保护 stdin、专用 FD 或文档允许的环境通道提交凭证：
 
 ```bash
 keyrotator inventory --json --credential-fd <credential-fd>
+keyrotator which --key <key-selector> --json --credential-fd <credential-fd>
 keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
-  sh -c 'curl -sS -H "Authorization: Bearer $OPENROUTER_API_KEY" \
-  https://openrouter.ai/api/v1/models'
+  <使用注入环境的子命令>
 ```
 
-单 Key handoff code 通过专用 FD 交付：
+子进程可以消费 Key 时优先使用 `exec`。只有调用方确实需要在内存中获得内容
+时才使用 `get`。
+
+## 单 Key Handoff
+
+人类或被授权 `handoff_issue` 的 Agent 可以签发只绑定一个 Key 的 code：
 
 ```bash
 keyrotator access issue --key <key-selector> --code-fd <code-fd>
+```
+
+接收方只通过受保护 stdin 提供 code：
+
+```bash
 keyrotator get --code-stdin
 keyrotator exec --code-stdin -- <command>
 ```
+
+查看或撤销 code metadata：
+
+```bash
+keyrotator access list --json
+keyrotator access inspect <code-id> --json
+keyrotator access revoke <code-id> --json
+```
+
+## Contract 与 Rotation
+
+发现 additive profile：
+
+```bash
+keyrotator contract describe \
+  --profile generic-integration.v1 \
+  --json
+```
+
+创建 metadata-only rotation plan：
+
+```bash
+keyrotator rotate plan \
+  --profile generic-integration.v1 \
+  --key <key-selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --json
+```
+
+Apply 必须使用 plan digest 和受保护的 idempotency 输入：
+
+```bash
+keyrotator rotate apply \
+  --profile generic-integration.v1 \
+  --key <key-selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --plan-digest <plan-digest> \
+  --idempotency-fd <idempotency-fd> \
+  --json
+```
+
+## 安全规则
+
+- 不在 argv、聊天、Git、日志、任务记录、fixture、测试或输出中保存明文
+  Key、Agent credential、handoff code、session token 或私钥。
+- 日常开发和测试不读取 `.env.*`、Keychain value、Provider 控制台或生产
+  凭据存储。
+- 测试只使用 synthetic fixture 和 fake transport。
+- handoff code 是绑定单个 Key、在过期或撤销前可重复使用的 bearer
+  capability。
+- 本机账号或 Keychain 已被完全控制的情况不在强隔离威胁模型内。
+
+## 项目边界
+
+keyrotator 负责通用本地 Key metadata、固定 Agent policy、selector、
+handoff code、受保护内容访问、audit、rotation plan 状态和 installed
+CLI/JSON 契约。
+
+它不拥有 Makucut manifest、target registry、secret sink、部署策略、Local
+Worker 或 Makucut 控制台自动化。wheel 不安装 `makucut-keys` console entry，
+也不 import `makucut_keys`。
 
 ## 验证
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest discover -s tests -v
+uv build --out-dir dist --no-create-gitignore
 ```
 
-## 安全规则
-
-- 不读取 `.env.*`、Keychain value、provider key、handoff code 或 session
-  token，除非通过明确授权的 CLI 操作。
-- 不在 argv、日志、输出、Git、任务记录、fixture 或 artifact 中保存明文
-  secret。
-- 测试只使用 synthetic fixture 和 fake transport。
-- 本机账号或 Keychain 已被完全控制的情况不在强隔离威胁模型内。
+当前基线为 155 tests。剩余工作和顺序见
+[docs/status/known-issues.md](docs/status/known-issues.md) 与
+[docs/status/roadmap.md](docs/status/roadmap.md)。
 
 ## License
 

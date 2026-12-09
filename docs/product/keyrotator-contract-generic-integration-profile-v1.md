@@ -1,6 +1,6 @@
 # keyrotator Generic Integration Profile v1
 
-- Status: approved profile; implementation pending
+- Status: implemented in keyrotator 0.2.1; installed-command checks pass
 - Profile: `generic-integration.v1`
 - Contract version: `1`
 - Contract revision: `2`

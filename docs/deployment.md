@@ -1,0 +1,107 @@
+# Deployment And Launch
+
+## Runtime Requirements
+
+- Python 3.11 or newer when invoking a source checkout.
+- `uv` for temporary `uvx` execution, builds, and optional tool installation.
+- macOS for Keychain-backed storage and local DeviceOwnerAuthentication.
+- A local human account for privileged operations.
+
+keyrotator does not require a bootstrap script, Homebrew formula set, or
+project-specific `.env` file.
+
+## Temporary Execution
+
+From a checkout:
+
+```bash
+uvx --from . keyrotator --version
+uvx --from . keyrotator --help
+```
+
+From a published package, pin the version:
+
+```bash
+uvx --from 'keyrotator==0.2.1' keyrotator --version
+```
+
+Before a PyPI release, use a reviewed Git tag or commit:
+
+```bash
+uvx --from 'git+https://github.com/makucut/keyrotator@<tag-or-commit>' \
+  keyrotator --version
+```
+
+`uvx` creates a temporary Python environment and leaves persistent keyrotator
+state outside that environment. It does not remove the need for Keychain,
+human authentication, or local state-directory permissions.
+
+## Persistent Command
+
+Use `uv tool install` for frequent local use:
+
+```bash
+uv tool install 'keyrotator==0.2.1'
+keyrotator --version
+```
+
+Keep the previous wheel and version pin available for rollback.
+
+## Combined Consumer
+
+The independent consumer adapter executes an installed `keyrotator` command.
+Use `--with` to place both commands in one temporary environment:
+
+```bash
+uvx --from /path/to/makucut-keys \
+  --with /path/to/keyrotator \
+  makucut-keys doctor --json
+```
+
+After release:
+
+```bash
+uvx --from 'makucut-keys==0.1.0' \
+  --with 'keyrotator==0.2.1' \
+  makucut-keys doctor --json
+```
+
+The doctor result must include `keyrotator-cli` with status `ok`. Do not use
+`latest` in a Skill or release instruction; pin both sides.
+
+## Local State
+
+Default paths:
+
+| Purpose | Path |
+| --- | --- |
+| Config | `~/.config/keyrotator` |
+| State database | `~/.local/state/keyrotator/state.db` |
+| Cache | `~/Library/Caches/keyrotator` |
+| Logs | `~/Library/Logs/keyrotator` |
+| Lock | `~/.local/state/keyrotator/lock` |
+
+The corresponding `KEYROTATOR_*_DIR` environment variables may override these
+paths for tests or isolated operation. Do not put credentials in these
+directories or in a dotenv file.
+
+## First Local Setup
+
+Run help before any mutation, then initialize or inspect state using the
+documented migration commands:
+
+```bash
+keyrotator --help
+keyrotator migrate inspect --json
+keyrotator auth login
+```
+
+Privileged commands require a human session. Agent registration and policy
+changes are not ordinary Agent operations.
+
+## Release Boundary
+
+Local wheel/sdist builds and local `uvx` smoke checks do not authorize push,
+publish, deploy, or global installation. Those actions require explicit human
+approval. Keep release artifacts, version pins, and rollback sources
+metadata-only.

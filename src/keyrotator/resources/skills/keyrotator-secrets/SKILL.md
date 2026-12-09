@@ -6,169 +6,128 @@ description: Use keyrotator fixed Agent credentials or single-key handoff codes 
 # keyrotator secret access
 
 Agents are the primary consumers of keyrotator. Use keyrotator as the only
-access boundary for managed API keys.
+access boundary for managed keys.
 
-The current `keyrotator` CLI implements Contract v1: fixed Agent credentials,
-stored scope policy, single-key handoff codes, secure `exec`, direct `get`, and
-metadata-only audit. Provider rotation refactoring, encrypted backup,
-trusted-machine sync, and release work remain target capabilities. Run
-`keyrotator --help` and the relevant subcommand help before using an interface.
+The current CLI implements Contract v1 and the additive
+`generic-integration.v1` profile: fixed Agent credentials, stored policy
+scopes, single-key handoff codes, protected `get`/`exec`, metadata-only audit,
+and provider-agnostic rotation planning.
 
-## Non-negotiable rules
+## Runtime
 
-- Start with `keyrotator inventory --json` to inspect non-secret metadata.
-  Inventory must not expose key content.
-- Never read `.env.*`, provider key files, Keychain values, or keyrotator
-  storage directly.
+Use one of these launchers:
+
+- Local checkout: `uvx --from . keyrotator ...`
+- Pinned release: `uvx --from 'keyrotator==0.2.1' keyrotator ...`
+- Installed tool: `keyrotator ...`
+- Combined consumer: `uvx --from /path/to/makucut-keys --with /path/to/keyrotator makucut-keys ...`
+
+Do not use a floating `latest` package in release or Agent instructions. Do not
+import keyrotator source, load it through `PYTHONPATH`, or read its database,
+state, Keychain, or source checkout directly.
+
+Run the relevant `--help` before using an unfamiliar command.
+
+## Non-negotiable Rules
+
+- Start with metadata-only inventory before selecting a key.
+- Never read `.env.*`, provider key files, Keychain values, keyrotator storage,
+  or production credential stores directly.
 - Never use `security find-generic-password -w`, `cat`, `grep`, `awk`, `sed`,
-  `tee`, base64, or similar commands to extract a key from protected storage.
-- Never persist or print plaintext keys or access codes in repositories,
-  `.env` files, build or deployment artifacts, logs, prompts, screenshots,
-  command arguments, shell history, commits, chat, or task records.
-- Pass key content only through keyrotator `exec`, an authenticated in-memory
-  pipe, or a direct retrieval response to the consuming tool.
-- Never ask a human to paste a key value or handoff code into agent chat.
-- A key name is a selector. It does not authenticate an Agent or grant access.
-- Stop immediately if output or a record appears to contain key content, a
-  handoff code, or another credential.
+  `tee`, base64, or similar commands to extract protected values.
+- Never persist or print plaintext keys, Agent credentials, session tokens, or
+  handoff codes in repositories, logs, prompts, screenshots, argv, shell
+  history, commits, task records, or output.
+- Use protected stdin or a dedicated FD for credentials and handoff codes.
+- A selector identifies a key; it does not authenticate or authorize the
+  caller.
+- Stop immediately if output appears to contain a key or another credential.
 
-## Authorization model
+## Authorization
 
-### Fixed Agent credential
+### Fixed Agent Credential
 
-A human administrator enrolls each Agent with one fixed credential and assigns
-its long-lived scope. keyrotator stores that scope as server-side policy.
+A human registers each Agent with one credential and a stored long-lived scope.
+The scope may cover a personal key set, a Provider family, a project, or all
+managed keys.
 
-The assigned scope may cover:
+Normal requests submit only the credential and selector. An Agent must never
+submit, choose, override, or widen its scope. Scope changes require human
+authorization and audit.
 
-- a personal key set;
-- a model or Provider family;
-- a project; or
-- all managed keys.
+### Single-Key Handoff Code
 
-Normal requests submit only the Agent credential and the key selector. The
-Agent must never submit, choose, override, claim, or widen its own scope. A
-request that includes an Agent scope field must fail closed. Only an authorized
-human or administrator may change scope, and every change must be audited.
+A handoff code is a temporary bearer capability bound to exactly one key.
 
-Direct access is allowed only when the fixed credential is valid and the stored
-scope permits the exact key and operation. Use the key name or another
-documented metadata selector to identify that key after authentication.
-
-The fixed Agent credential is reusable across requests. It does not require a
-human grant for every interaction.
-
-### Single-key handoff code
-
-A handoff code is a separate, temporary capability for one concrete key. It is
-for a recipient that should not need the key name, Provider, or profile.
-
-The code's encoded value has no key, Provider, profile, domain, or project
-scope. keyrotator binds the code record to exactly one key identity when it is
-issued.
-
-- An authenticated human or an Agent authorized for that exact key may issue
-  the code.
-- The recipient supplies only the code and receives that bound key's current
-  active value.
-- The recipient does not provide or learn the key name, Provider, or profile.
-- The recipient does not need a second enrollment.
+- The code does not encode a key name, Provider, profile, project, or scope.
+- The recipient supplies only the code.
 - The default TTL is eight hours.
-- The code remains reusable until it expires or is revoked.
-- Expiry and revocation are supported. Expired access returns an explicit
-  expired-code error rather than a generic missing-key response.
-- The code cannot access a different key, even when both keys belong to the
-  same Provider, profile, project, or Agent scope.
+- The code remains reusable until expiry or revocation.
+- The code cannot select another key.
+- Revoking a code does not rotate the key.
 
-A transferred handoff code is a high-entropy local bearer capability. Anyone
-who obtains it can read or execute with the bound key until expiry or
-revocation. The one-key binding limits onward access but does not protect that
-key after the code is exposed.
+Treat the code as sensitive until it expires or is revoked.
 
-Deliver codes only through a secure local channel. Do not print, commit, paste,
-screenshot, log, place in a task record, or put a code in command arguments.
-Revoking a code does not rotate the bound key.
-
-## Consume a key
-
-1. Run `keyrotator inventory --json` before selecting a key.
-2. Use `keyrotator which --key <selector> --json` for one metadata mapping.
-3. For a registered Agent, supply the fixed credential through
-   `KEYROTATOR_AGENT_CREDENTIAL`, `--credential-stdin`, or `--credential-fd`.
-   Select content with `--key`. Do not send a scope.
-4. Prefer `exec` whenever a child command can consume the key without exposing
-   it to Agent context.
-5. Direct content retrieval is allowed when a tool genuinely needs the value in
-   memory. Keep the value ephemeral and out of records and diagnostics.
-6. Use a handoff code only when the recipient should not know the key metadata.
-   The recipient supplies only the code.
-
-`exec` receives a minimal child environment, injects only the selected key, and
-suppresses output containing the key. Never pass key content as a command-line
-argument.
-
-## Rotate keys
-
-Prefer automatic Provider rotation whenever the Provider exposes a suitable
-official API or CLI.
-
-The current build still uses Provider-specific rotation commands. The typed
-adapter interface, rotation state machine, and rollback service are target
-implementation work, so use the command help for the checked-out build.
-
-Automatic rotation must:
-
-1. create the replacement;
-2. store it in encrypted-at-rest keyrotator storage;
-3. verify that the replacement works;
-4. activate the replacement in the consuming path;
-5. retain the previous key for a bounded rollback window; and
-6. retire the previous key only after the replacement is verified.
-
-A failed rotation must leave the last verified key usable and report a
-metadata-only failure.
-
-Human creation in the Provider console is a fallback only when the Provider
-cannot create and retire replacement keys programmatically. Submit a manual
-replacement through an authenticated keyrotator intake channel or secure
-`exec` boundary. Never include the value in chat, a file, a command argument,
-or a shell history.
-
-If a key may have been exposed, stop the current operation, report the
-non-secret location or event, revoke any exposed temporary capability, and
-start the appropriate rotation workflow.
-
-## Current Contract v1 commands
-
-Direct Agent access:
+## Inventory And Selectors
 
 ```bash
 keyrotator inventory --json
 keyrotator which --key <selector> --json
-keyrotator exec --key <selector> -- <command>
-keyrotator get --key <selector>
 ```
 
-Supply the fixed Agent credential through `KEYROTATOR_AGENT_CREDENTIAL`,
-`--credential-stdin`, or `--credential-fd`. Do not put a credential in argv or
-persist it as plaintext in a repository, `.env` file, log, or prompt. Use the
-Agent's protected credential store or a dedicated non-terminal file descriptor.
-
-A human or an Agent policy allowed to issue `handoff_issue` creates a code and
-writes it to a dedicated protected file descriptor:
+For a registered Agent, supply the credential through protected input:
 
 ```bash
-keyrotator access issue --key <selector> --code-fd <fd>
+keyrotator inventory --json --credential-fd <credential-fd>
+keyrotator which --key <selector> --json --credential-fd <credential-fd>
 ```
 
-The recipient supplies only that code through protected stdin:
+Supported credential inputs are documented by the installed command:
+`KEYROTATOR_AGENT_CREDENTIAL`, `--credential-stdin`, or `--credential-fd`.
+Never put a credential in argv.
+
+## Consume A Key
+
+Prefer `exec` whenever a child process can consume the selected value:
+
+```bash
+keyrotator exec \
+  --key <selector> \
+  --credential-fd <credential-fd> \
+  -- <command-that-consumes-the-injected-environment>
+```
+
+`exec` uses a minimal child environment, injects only the selected key, and
+suppresses output containing supported encodings of the value.
+
+Direct retrieval is exceptional:
+
+```bash
+keyrotator get \
+  --key <selector> \
+  --credential-fd <credential-fd>
+```
+
+Keep a direct result in memory. Do not write it to a repository, file, log,
+prompt, screenshot, or command argument.
+
+## Handoff
+
+A human or an Agent policy allowed to issue `handoff_issue` creates a code and
+writes it to a dedicated protected FD:
+
+```bash
+keyrotator access issue --key <selector> --code-fd <code-fd>
+```
+
+The recipient supplies only the code through protected stdin:
 
 ```bash
 keyrotator get --code-stdin
 keyrotator exec --code-stdin -- <command>
 ```
 
-Inspect or revoke code metadata by `code_id`:
+Inspect or revoke code metadata:
 
 ```bash
 keyrotator access list --json
@@ -176,28 +135,62 @@ keyrotator access inspect <code-id> --json
 keyrotator access revoke <code-id> --json
 ```
 
-Agent registration and policy changes require a human session. `audit tail`
-and `audit purge` use the Contract v1 human-authenticated audit surface.
+## Contract And Rotation
 
-## Retired legacy surface
+Discover the additive profile:
 
-The old per-profile `grant`, `revoke`, and grant-style `exec` form is removed
-from keyrotator. Use only the fixed Agent credential and single-key handoff
-commands above. If an installed command reports
-`MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED`, migrate that integration to Contract v1
-or the independent deployment package.
+```bash
+keyrotator contract describe \
+  --profile generic-integration.v1 \
+  --json
+```
 
-## Production secrets
+Create a metadata-only rotation plan:
 
-Cloud Run production secrets belong to GCP Secret Manager. Do not read or
-export production service secrets from a local machine. This skill covers
-managed local API keys only.
+```bash
+keyrotator rotate plan \
+  --profile generic-integration.v1 \
+  --key <selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --json
+```
 
-## Offline local trust boundary
+Apply requires the exact plan digest and protected idempotency input:
 
-keyrotator protects against accidental plaintext persistence and limits each
-Agent through its credential policy. A compromised local machine, operating
-system account, administrator session, or Keychain can access material
-available to that account. Strong isolation from local-machine compromise is
-outside the threat model, and extra human approval ceremonies do not remove
-that risk.
+```bash
+keyrotator rotate apply \
+  --profile generic-integration.v1 \
+  --key <selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --plan-digest <plan-digest> \
+  --idempotency-fd <idempotency-fd> \
+  --json
+```
+
+Current rotation backends are synthetic fixtures. Do not claim that a real
+Provider adapter exists until the checked-out CLI and tests prove it.
+
+## Audit And Administration
+
+Agent registration, policy changes, migration apply/rollback, and the audit
+surface require the documented human authorization channel.
+
+Never place key content, Agent credentials, handoff codes, or session tokens in
+audit metadata or task evidence.
+
+## Removed Legacy Surface
+
+The source-only Makucut migration shim is removed. The old per-profile
+`grant`, `revoke`, and grant-style `exec` workflows are not keyrotator
+commands. If a command returns `MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED`, use
+Contract v1 commands above or the independent `makucut-keys` installed
+package.
+
+## Local Trust Boundary
+
+keyrotator limits accidental plaintext persistence and Agent policy scope. A
+compromised local machine, operating-system account, administrator session, or
+Keychain can access material available to that account. Strong isolation from
+local-machine compromise is outside the threat model.

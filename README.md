@@ -1,76 +1,103 @@
 # keyrotator
 
-[![Website](https://img.shields.io/badge/website-makucut.com-blue)](https://makucut.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org)
 [![Platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](https://github.com/makucut/keyrotator)
 [![README in Chinese](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87-blue)](README-cn.md)
 
-Install the agent skill:
+keyrotator is local key lifecycle and no-secret access infrastructure. It gives
+registered Agents a fixed credential and stored policy scope, resolves exact
+key selectors, issues single-key handoff codes, and provides protected `get`,
+output-safe `exec`, metadata-only audit, and provider-agnostic rotation
+planning.
 
-```bash
-npx skills add makucut/keyrotator
-```
-
-keyrotator is local key-management infrastructure for API keys that incur
-usage costs. It provides fixed Agent credentials, policy-scoped metadata
-inventory, exact key selectors, single-key handoff codes, protected direct
-`get`, output-safe `exec`, and metadata-only audit.
-
-The wheel no longer contains Makucut deployment logic. The independent
-`makucut-keys` package owns that deployment-time workflow.
+The installed product owns the `keyrotator` command only. Makucut deployment
+manifests, target registries, secret sinks, and deployment orchestration belong
+to the independent `makucut-keys` package.
 
 ## Current Status
 
-The `0.2.1` release implements Contract v1 core access: metadata-only
-inventory, local human authentication, fixed Agent credentials and stored
-scopes, exact key selectors, single-key handoff codes, secure `exec`, direct
-`get`, and metadata-only audit.
+Version `0.2.1` implements:
 
-Provider migrations and rotation state-machine work remain separate. Removed
-Makucut deployment command names return a stable replacement diagnostic; no
-legacy deployment runtime is shipped.
+- metadata-only `inventory` and `which`
+- local human authentication for privileged operations
+- fixed Agent credentials with server-side policy scopes
+- single-key handoff codes with protected delivery inputs
+- protected direct `get` and output-safe `exec`
+- metadata-only `audit`
+- SQLite schema migrations, including generic rotation plan state
+- `contract describe --profile generic-integration.v1 --json`
+- provider-agnostic `rotate plan` and `rotate apply`
 
-## Command Ownership
+The rotation service currently includes synthetic test backends only. Real
+Provider adapters remain separate implementation work.
 
-The independent `makucut-keys` Python package owns the `makucut-keys` command.
-For local development:
+## Install And Run
+
+The repository has no environment bootstrap script. Use `uvx` for temporary
+execution or `uv tool install` when a persistent command is needed.
+
+From a checkout:
 
 ```bash
-uvx --from /path/to/makucut-keys makucut-keys --version
+uvx --from . keyrotator --version
+uvx --from . keyrotator --help
 ```
 
-Public PyPI publication remains deferred until real integration and security
-review are complete. The keyrotator wheel installs only `keyrotator`; it does
-not install a competing `makucut-keys` console script.
+From a released package, pin the exact version:
 
-### Local keyrotator command
+```bash
+uvx --from 'keyrotator==0.2.1' keyrotator --version
+```
+
+For frequent use:
+
+```bash
+uv tool install 'keyrotator==0.2.1'
+keyrotator --version
+```
+
+Local development can also use:
 
 ```bash
 ./bin/keyrotator --version
 ```
 
-Build and install when a persistent user-level command is needed:
+Build local artifacts:
 
 ```bash
-uv build --wheel
-uv tool install dist/keyrotator-0.2.1-py3-none-any.whl
-keyrotator --version
+uv build --out-dir dist --no-create-gitignore
 ```
 
-For temporary execution:
+## Combined Consumer Invocation
+
+The independent `makucut-keys` adapter executes an installed `keyrotator`
+command. Run both commands in one temporary `uvx` environment:
 
 ```bash
-uvx --from . keyrotator --version
+uvx --from /path/to/makucut-keys \
+  --with /path/to/keyrotator \
+  makucut-keys doctor --json
 ```
+
+After both packages are released, pin both versions:
+
+```bash
+uvx --from 'makucut-keys==0.1.0' \
+  --with 'keyrotator==0.2.1' \
+  makucut-keys doctor --json
+```
+
+The `keyrotator-cli` check must report `ok`. Running `makucut-keys` alone is
+not sufficient because its adapter does not install or import keyrotator.
 
 ## Agent Access
 
-Install the no-secret skill into an agent with the repository's skill installer
-or `npx skills add makucut/keyrotator`. The packaged skill describes Contract v1
-commands only.
+Install the no-secret skill from this repository or copy the packaged Skill
+resource. The Skill is an instruction boundary; it invokes the same CLI
+through `uvx` or an installed `keyrotator` command.
 
-A human registers a fixed Agent credential and scope:
+A human registers an Agent and assigns its long-lived scope:
 
 ```bash
 keyrotator agents register opencode \
@@ -79,22 +106,29 @@ keyrotator agents register opencode \
   --credential-fd <credential-fd>
 ```
 
-The Agent discovers only authorized metadata and executes without seeing the
-key value:
+The Agent uses its fixed credential through protected stdin, a dedicated file
+descriptor, or the documented environment channel:
 
 ```bash
 keyrotator inventory --json --credential-fd <credential-fd>
+keyrotator which --key <key-selector> --json --credential-fd <credential-fd>
 keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
-  sh -c 'curl -sS -H "Authorization: Bearer $OPENROUTER_API_KEY" https://openrouter.ai/api/v1/models'
+  <command-that-consumes-the-injected-environment>
 ```
 
-A human or authorized Agent can issue a reusable code for exactly one key:
+Prefer `exec` when a child process can consume the value. Direct `get` is for
+consumers that genuinely need the value in memory.
+
+## Single-Key Handoff
+
+A human or an Agent authorized for `handoff_issue` can create a code bound to
+exactly one key:
 
 ```bash
 keyrotator access issue --key <key-selector> --code-fd <code-fd>
 ```
 
-The recipient supplies only that code through protected stdin:
+The recipient supplies only the code through protected stdin:
 
 ```bash
 keyrotator get --code-stdin
@@ -109,87 +143,79 @@ keyrotator access inspect <code-id> --json
 keyrotator access revoke <code-id> --json
 ```
 
-Human authentication is required for Agent registration, policy changes,
-migration apply/rollback, and the audit surface. Agents can run only actions
-and keys allowed by their stored policy.
+## Contract And Rotation
 
-## Generic CLI
+Discover the additive profile:
 
 ```bash
-keyrotator access --help
-keyrotator agents --help
-keyrotator audit --help
-keyrotator auth --help
-keyrotator inventory --help
-keyrotator migrate --help
-keyrotator get --help
-keyrotator exec --help
+keyrotator contract describe \
+  --profile generic-integration.v1 \
+  --json
 ```
 
-Unknown Makucut deployment commands return `MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED`
-with exit status `69` and point to the independent package. They do not read
-Keychain, `.env`, provider APIs, or SSH targets.
+Create a metadata-only rotation plan with a synthetic or registered backend:
 
-## Tests
+```bash
+keyrotator rotate plan \
+  --profile generic-integration.v1 \
+  --key <key-selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --json
+```
+
+Apply requires the exact plan digest and a protected idempotency input:
+
+```bash
+keyrotator rotate apply \
+  --profile generic-integration.v1 \
+  --key <key-selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --plan-digest <plan-digest> \
+  --idempotency-fd <idempotency-fd> \
+  --json
+```
+
+The frozen Contract v1 remains in
+[docs/product/keyrotator-contract-v1.md](docs/product/keyrotator-contract-v1.md).
+The additive profile is in
+[docs/product/keyrotator-contract-generic-integration-profile-v1.md](docs/product/keyrotator-contract-generic-integration-profile-v1.md).
+
+## Security Rules
+
+- Never place key values, Agent credentials, handoff codes, session tokens, or
+  private keys in argv, chat, Git, logs, task records, fixtures, tests, or
+  command output.
+- Never read `.env.*`, Keychain values, provider consoles, or production
+  credential stores as part of ordinary development.
+- Use synthetic fixtures and fake transports in tests.
+- Treat a handoff code as a bearer capability for exactly one key until it
+  expires or is revoked.
+- Local-machine compromise is outside the strong-isolation threat model.
+
+## Project Boundaries
+
+keyrotator owns generic local key metadata, fixed Agent policy, selectors,
+handoff codes, protected content access, audit, rotation plan state, and the
+installed CLI/JSON contract.
+
+It does not own Makucut manifests, target registries, secret sinks, deployment
+policy, Local Worker behavior, or Makucut console automation. The wheel does
+not install a `makucut-keys` console entry and does not import
+`makucut_keys`.
+
+## Verification
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest discover -s tests -v
+uv build --out-dir dist --no-create-gitignore
 ```
 
-The current suite contains 158 tests.
-
-## Project Structure
-
-```
-src/keyrotator/          Generic CLI, access, policy, state, and audit SDK
-skills/                  Agent no-secret skill source
-config/                  Bootstrap examples
-docs/                    Architecture, operations, product contract, and status
-scripts/                 Bootstrap and utility scripts
-tests/                   Standard-library unittest tests
-```
-
-## Security Rules
-
-- Never transmit secrets in chat, issues, PRs, logs, or Git.
-- Never call real provider APIs in tests.
-- Agent credentials, session tokens, handoff codes, and key values stay out of
-  argv, logs, repositories, and command output.
-- `exec` builds a minimal child environment and scans output for the supplied
-  value plus exact, base64, hex, and URL-encoded forms.
-- Direct `get` requires explicit policy and is reserved for consumers that need
-  the value in memory.
-- Contract v1 `exec --key` requires a valid Agent credential and matching
-  policy or a supported human session.
-- `exec --code-stdin` accepts one code bound to exactly one key.
-
-## Migration Boundary
-
-keyrotator keeps generic key access, credential policy, handoff, audit, and
-database migration. It does not own Makucut manifests, target registries,
-secret sinks, plan/apply orchestration, provider deployment, dashboard
-automation, `.env` sync, or SSH cross-machine key sync.
-
-Use the independent `makucut-keys` package for those deployment-time
-capabilities. Its migration documentation describes non-secret registry,
-profile, and grant mapping.
-
-## Prior Art
-
-| Project | What it does | What keyrotator adds |
-|---|---|---|
-| [akm](https://github.com/paperfoot/api-key-manager) | Injects Keychain secrets into child processes for AI agents | Fixed Agent policy, single-key handoff codes, audit trail, output-safe execution |
-| [secret-keychain](https://github.com/c0x12c/secret-keychain) | Small keychain wrapper with rotation helpers | Stable metadata inventory, fixed credentials, protected handoff codes |
-| [kc](https://github.com/v-gutierrez/kc) | TUI for Keychain with rotation tracking | Agent access boundary (`exec`/`get`), output leak detection |
-| [sekret](https://github.com/eazyhozy/sekret) | Loads OS keyring secrets as environment variables | Minimal-env isolation and fixed Agent policy |
-
-## Limitations
-
-- macOS is required for Keychain and local human authentication.
-- Provider automatic rotation and trusted-machine sync are separate product
-  work.
-- Local-machine compromise is out of scope for strong isolation.
+The current baseline is 155 tests. See
+[docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
+and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 
 ## License
 

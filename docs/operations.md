@@ -1,18 +1,49 @@
 # Operations
 
-## Local verification
+## Local Verification
+
+Run tests with Python 3.13 and resource warnings treated as errors:
 
 ```bash
-cd <keyrotator-checkout>
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest discover -s tests -v
+```
+
+Build artifacts:
+
+```bash
 uv build --out-dir dist --no-create-gitignore
 ```
 
-Run the installed-command suite and an external-cwd smoke with a fresh `uv`
-cache before release.
+Before release, run built-wheel tests and an external-directory `uvx` smoke.
 
-## Database migration
+## Launch
+
+From a checkout:
+
+```bash
+uvx --from . keyrotator --version
+uvx --from . keyrotator --help
+```
+
+For a pinned release, use the exact package version:
+
+```bash
+uvx --from 'keyrotator==0.2.1' keyrotator --version
+```
+
+For frequent use:
+
+```bash
+uv tool install 'keyrotator==0.2.1'
+keyrotator --version
+```
+
+See [deployment.md](deployment.md) for the combined `makucut-keys` command.
+
+## Database Migration
+
+Inspect and preview first:
 
 ```bash
 keyrotator migrate inspect --json
@@ -20,49 +51,135 @@ keyrotator migrate paths --dry-run --json
 ```
 
 Apply and rollback require a human session. Back up the database before apply
-and retain the returned rollback reference.
+and retain the returned rollback reference. Use the installed command or
+`uvx --from . keyrotator ...`; do not import migration modules from another
+checkout.
 
-## Agent access
+## Human Authentication
 
-The normal operator sequence is:
+Privileged operations use a local human session:
 
-1. A human registers the Agent and stores its narrow policy scope.
+```bash
+keyrotator auth login
+keyrotator auth status
+keyrotator auth logout
+```
+
+Session tokens are supplied through the documented protected channel or
+environment input. Never place a token in normal argv or task records.
+
+## Agent Access
+
+The normal operator sequence:
+
+1. A human registers the Agent and stores a narrow policy scope.
 2. The Agent uses its fixed credential through protected stdin or FD.
 3. The Agent discovers metadata with `inventory` or `which`.
-4. The Agent uses `exec` when the child process can consume the key.
+4. The Agent uses `exec` when a child process can consume the key.
 5. Direct `get` is reserved for a consumer that needs content in memory.
 6. A human or authorized Agent may issue a single-key handoff code.
 
+Example metadata discovery:
+
+```bash
+keyrotator inventory --json --credential-fd <credential-fd>
+keyrotator which --key <selector> --json --credential-fd <credential-fd>
+```
+
+Example secure execution:
+
+```bash
+keyrotator exec \
+  --key <selector> \
+  --credential-fd <credential-fd> \
+  -- <command-that-consumes-the-injected-environment>
+```
+
 Never pass credentials, session tokens, handoff codes, or key values in argv.
 
-## Generic rotation
+## Handoff Codes
 
-The additive profile supports a synthetic backend:
+Issue a code to a dedicated protected FD:
+
+```bash
+keyrotator access issue --key <selector> --code-fd <code-fd>
+```
+
+The recipient supplies only the code through protected stdin:
+
+```bash
+keyrotator get --code-stdin
+keyrotator exec --code-stdin -- <command>
+```
+
+Inspect or revoke metadata:
+
+```bash
+keyrotator access list --json
+keyrotator access inspect <code-id> --json
+keyrotator access revoke <code-id> --json
+```
+
+Codes are reusable until expiry or revocation and never select another key.
+
+## Generic Rotation
+
+Discover the additive profile:
 
 ```bash
 keyrotator contract describe \
-  --profile generic-integration.v1 --json
+  --profile generic-integration.v1 \
+  --json
+```
 
+Create a metadata-only plan:
+
+```bash
 keyrotator rotate plan \
   --profile generic-integration.v1 \
   --key <selector> \
   --backend generic-fixture \
-  --credential-fd <fd> \
+  --credential-fd <credential-fd> \
   --json
 ```
 
-Apply requires the exact plan digest and protected idempotency input. Real
-provider backends are not implemented in this release.
+Apply requires the exact plan digest and a protected idempotency input:
 
-## Removed Makucut surface
+```bash
+keyrotator rotate apply \
+  --profile generic-integration.v1 \
+  --key <selector> \
+  --backend generic-fixture \
+  --credential-fd <credential-fd> \
+  --plan-digest <plan-digest> \
+  --idempotency-fd <idempotency-fd> \
+  --json
+```
+
+Current rotation backends are synthetic fixtures. Do not claim real Provider
+rotation until an adapter and its fake-transport tests are implemented.
+
+## Audit
+
+Audit is metadata-only and requires the documented authorization surface:
+
+```bash
+keyrotator audit tail --limit 20 --json
+```
+
+Purging audit records requires a human session and the documented confirmation
+inputs. Never put key content, handoff codes, or credentials into audit
+metadata.
+
+## Removed Makucut Surface
 
 Removed deployment command names return
 `MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED` with exit `69`. Use the installed
-`makucut-keys` package for manifests, targets, sinks, and deployment
-orchestration.
+`makucut-keys` package for manifests, target registries, sinks, and deployment
+orchestration. keyrotator does not execute those workflows.
 
-## Release boundary
+## Release Boundary
 
-Publication, remote push, deployment, and global installation require explicit
-human authorization. PIN only reviewed artifacts and retain the previous wheel
-for rollback.
+Publication, push, deployment, and global installation require explicit human
+authorization. Pin reviewed versions, retain the previous wheel for rollback,
+and do not mix release changes with unrelated product behavior.

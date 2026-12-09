@@ -17,7 +17,7 @@ class GenericIntegrationProfileTests(unittest.TestCase):
 
     def test_profile_document_is_present(self) -> None:
         self.assertTrue(DOC.is_file())
-        self.assertIn("Status: approved profile; implementation pending", self.text)
+        self.assertIn("Status: implemented in keyrotator 0.2.1", self.text)
         self.assertIn("Contract revision: `2`", self.text)
 
     def test_profile_identity_uses_integer_v1_and_revision_2(self) -> None:
