@@ -1,6 +1,6 @@
 # Contract v1 Legacy Compatibility Clarification
 
-Status: proposed, pending human approval
+Status: approved 2026-12-09
 
 This proposal addresses the P0 wording mismatch recorded as `KI-01`. It does
 not change the frozen [Contract v1](keyrotator-contract-v1.md) until the human
@@ -68,13 +68,10 @@ The proposed text:
 - removes no executable behavior or stable field.
 - adds no Makucut runtime dependency to keyrotator.
 
-## Approval Gate
+## Approval
 
-Approval must identify:
-
-- the approved option.
-- whether the exact replacement text is accepted.
-- whether the change may be committed and included in the next release candidate.
-
-The frozen contract remains unchanged until that approval is recorded in Agent
-Ops task `ao-hrw.8`.
+The human owner approved the compatibility-preserving clarification and the
+exact replacement text on 2026-12-09. The decision authorizes this clarification
+to be committed and included in the next release candidate. Package publication,
+release tagging, deployment, and real Provider verification remain separate
+authorizations.

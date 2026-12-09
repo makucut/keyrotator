@@ -5,12 +5,12 @@ Last updated: 2026-12-09
 ## Current Baseline
 
 - Source candidate: `0.3.0`
-- Branch: `main`; `0.3.0` candidate is local and not yet pushed
+- Branch: `main`
 - Product direction: generic, local-first key lifecycle and no-secret access
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Test baseline: 166 tests
+- Test baseline: 167 tests
 - Release state: latest publication remains GitHub/PyPI `0.2.1`; `0.3.0` has
   no tag or publication authorization
 
@@ -29,13 +29,10 @@ Last updated: 2026-12-09
 ## Next Sequence
 
 1. Keep PyPI and GitHub release pins aligned for future versions.
-2. Resolve the frozen Contract v1 legacy wording through the approved contract
-   process; do not silently rewrite frozen v1.
-3. Approve the Contract v1 legacy clarification text.
-4. Obtain separate authorization for one OpenRouter live-account verification.
-5. Review release artifacts and obtain separate publish/tag authorization.
-6. Design additional Provider adapters behind fake transports.
-7. Revisit recovery, sync, and operator surface; keep release pins aligned
+2. Obtain separate authorization for one OpenRouter live-account verification.
+3. Review release artifacts and obtain separate publish/tag authorization.
+4. Design additional Provider adapters behind fake transports.
+5. Revisit recovery, sync, and operator surface; keep release pins aligned
    with future approved versions.
 
 ## Explicitly Out Of Scope

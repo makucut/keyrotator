@@ -5,12 +5,12 @@ Last updated: 2026-12-09
 ## Baseline
 
 - Source candidate: `0.3.0`, not yet published
-- Branch: `main`; `0.3.0` candidate is local and not yet pushed
-- Test baseline: 166 tests
-- Contract v1: frozen
+- Branch: `main`
+- Test baseline: 167 tests
+- Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.2.1`
-- Remote handoff state: synchronized with `origin/main`
+- Remote handoff state: `0.3.0` verification pending push
 - Reviewed source release: GitHub tag/release `v0.2.1`
 - PyPI release: `keyrotator==0.2.1`
 
@@ -36,7 +36,7 @@ Last updated: 2026-12-09
 - Key-specific OpenRouter guardrail assignments are not copied automatically.
 - Recovery, trusted-machine sync, dashboard, and release hardening remain
   separate product work.
-- The Contract v1 legacy clarification is written but awaits human approval.
+- The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - The latest published package remains `0.2.1`; `0.3.0` has no release tag.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.

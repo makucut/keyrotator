@@ -66,6 +66,27 @@ class RemovedMakucutSurfaceTests(unittest.TestCase):
         self.assertFalse((ROOT / "src" / "makucut_keys").exists())
         self.assertFalse((ROOT / "src" / "makucut-keys.py").exists())
 
+    def test_contract_v1_documents_fail_closed_legacy_surface(self) -> None:
+        contract = (
+            ROOT / "docs" / "product" / "keyrotator-contract-v1.md"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "does not implement the retired\n"
+            "`makucut-keys` audit, grant, or deployment surfaces",
+            contract,
+        )
+        self.assertIn("MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED", contract)
+        self.assertIn("exit `69`", contract)
+        self.assertNotIn(
+            "legacy `makucut-keys audit tail --json` command remains available",
+            contract,
+        )
+        self.assertNotIn(
+            "legacy grant path remains an implementation bridge",
+            contract,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

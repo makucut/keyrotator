@@ -46,7 +46,7 @@ scripts/verify_uvx.sh
 ```
 
 Before release, also run the installed-command tests and the external-cwd
-`uvx` smoke with a fresh cache. The default release baseline is 166 keyrotator
+`uvx` smoke with a fresh cache. The default release baseline is 167 keyrotator
 tests; the cross-project suite is verified separately.
 
 ## Versioning

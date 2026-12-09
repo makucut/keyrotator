@@ -340,15 +340,13 @@ rather than the message text.
 
 ## Legacy Compatibility
 
-The legacy `makucut-keys audit tail --json` command remains available during the
-transition. It retains its legacy JSON array of operation records with `id`,
-`action`, `status`, `started_at`, `finished_at`, and `metadata`. The new stable
-envelope applies only to `keyrotator audit tail --json`.
+The standalone `keyrotator` package does not implement the retired
+`makucut-keys` audit, grant, or deployment surfaces. Recognized retired command
+names fail closed with `MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED` and exit `69`.
+They do not write an audit event, create a grant, expose key content, or dispatch
+to another package.
 
-Legacy operation writes still pass the shared metadata validator before they
-are accepted. Contract v1 does not create a second plaintext or unvalidated
-audit path.
-
-The legacy grant path remains an implementation bridge while it is documented
-by the installed CLI. It does not permit an Agent to submit or widen scope and
-does not weaken the fixed-Agent model for commands that implement contract v1.
+Contract v1 preserves the stable diagnostic and fixed-Agent authorization rules.
+It does not claim that a removed command remains available. Use the installed
+`makucut-keys` package for Makucut-owned migration, manifest, target, sink, and
+deployment operations.

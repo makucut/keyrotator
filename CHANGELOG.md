@@ -50,7 +50,8 @@ Before a release:
   verification, Keychain-backed storage, local activation, and previous-key
   deletion.
 - Rotation result `cleanup_state` metadata for Provider cleanup tracking.
-- Contract v1 legacy clarification proposal for pending human approval.
+- Approved Contract v1 legacy clarification matching the removed source shim
+  and retained fail-closed diagnostic.
 
 ### Changed
 
@@ -69,7 +70,7 @@ Before a release:
 
 ### Verification
 
-- keyrotator: 166/166 tests passed with `ResourceWarning` treated as an error.
+- keyrotator: 167/167 tests passed with `ResourceWarning` treated as an error.
 - makucut-keys cross-project installed suite: 5/5 tests passed.
 - local `uvx`: `keyrotator 0.3.0`; combined `keyrotator-cli=ok`.
 - clean wheel/sdist build passed the artifact audit and includes the OpenRouter

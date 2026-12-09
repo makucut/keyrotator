@@ -7,9 +7,7 @@ history remains in Git and Agent Ops.
 
 ## P0
 
-| ID | Issue | Evidence | Next action |
-| --- | --- | --- | --- |
-| KI-01 | Frozen Contract v1 still contains legacy compatibility wording for the removed source shim | A reviewable clarification proposal exists, but the frozen document is intentionally unchanged | Approve or reject the exact proposal in `keyrotator-contract-v1-clarification.md` |
+No current P0 issues.
 
 ## P1
 
