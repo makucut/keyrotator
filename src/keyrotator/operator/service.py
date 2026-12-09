@@ -29,6 +29,7 @@ from keyrotator.auth.enrollments import (
 from keyrotator.auth.session import HumanSession, SessionManager
 from keyrotator.errors import (
     AuthorizationRequiredError,
+    HandoffCodeTTLInvalidError,
     HandoffDescriptionInvalidError,
     KeyNotAvailableError,
     KeyrotatorError,
@@ -907,44 +908,72 @@ class LocalOperatorService:
             "secret_values": "never_returned",
         }
 
-    def list_agent_handoff_codes(
+    def issue_agent_handoff_code(
         self,
         token: str | None,
         *,
         agent_name: object,
+        selector: object,
+        description: object = "",
+        ttl: object = "8h",
     ) -> dict[str, object]:
         self._require_session(token)
-        if not isinstance(agent_name, str) or not agent_name.strip():
+        if (
+            not isinstance(agent_name, str)
+            or not isinstance(selector, str)
+            or not isinstance(ttl, str)
+        ):
             raise OperatorInputInvalidError("agent handoff input is invalid")
         clean_name = agent_name.strip()
+        selected = selector.strip()
+        clean_ttl = ttl.strip() or "8h"
+        if not selected:
+            raise OperatorInputInvalidError("select one key")
         agents = {
             agent["name"]: agent for agent in self.group_service.list_agents()
         }
         agent = agents.get(clean_name)
         if agent is None:
             raise OperatorInputInvalidError("the selected agent does not exist")
+        if agent["status"] != "active":
+            raise OperatorInputInvalidError("the selected agent is not active")
         agent_id = str(agent["agent_id"])
-        records = []
-        for record in HandoffCodeRepository(self.database_path).list():
-            metadata = record.metadata(now=self.now())
-            issuer = metadata.get("issuer")
-            if (
-                not isinstance(issuer, dict)
-                or issuer.get("type") != "agent"
-                or issuer.get("id") != agent_id
-            ):
-                continue
-            item = dict(metadata)
-            item["description"] = record.description
-            records.append(item)
+        clean_description = self._handoff_description(description)
+        try:
+            ttl_seconds = parse_handoff_ttl(clean_ttl)
+        except HandoffCodeTTLInvalidError:
+            raise OperatorInputInvalidError("the handoff lifetime is invalid") from None
+        captured: list[str] = []
+        record = self.handoff_service.issue(
+            AuthorizationIdentity(
+                principal_type="agent",
+                agent_id=agent_id,
+            ),
+            selector=selected,
+            code_sink=captured.append,
+            ttl_seconds=ttl_seconds,
+            description=clean_description,
+        )
+        if not captured:
+            raise OperatorInputInvalidError(
+                "the handoff code could not be created"
+            )
+        code = captured[0]
+        metadata = record.metadata(now=self.now())
+        metadata["description"] = record.description
         return {
             "ok": True,
             "agent": {
                 "agent_id": agent_id,
                 "name": clean_name,
             },
-            "handoff_codes": records[:100],
-            "code_values": "never_returned",
+            "handoff_code": metadata,
+            "code": code,
+            "code_delivery": {
+                "state": "shown-once",
+                "included_in_history": False,
+            },
+            "secret_values": "never_returned",
         }
 
     @staticmethod

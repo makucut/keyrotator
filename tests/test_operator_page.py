@@ -21,7 +21,6 @@ from keyrotator.auth.human import HumanAuthenticationResult
 from keyrotator.auth.credentials import AGENT_CREDENTIAL_ENV
 from keyrotator.auth.session import SessionManager
 from keyrotator.access.authorizer import Authorizer
-from keyrotator.access.handoff import HandoffService
 from keyrotator.cli.commands.agents import run_agents_command
 from keyrotator.cli.commands.exec import run_exec_command
 from keyrotator.cli.main import main
@@ -1306,22 +1305,25 @@ class OperatorHTTPTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNotNone(preserved)
 
-    def test_agent_handoff_records_are_viewable_without_code_values(
+    def test_agent_handoff_uses_policy_and_shows_code_once(
         self,
     ) -> None:
         cookie = self.login_cookie()
         alpha = self.service.add_key(
             self.token,
-            key_name="handoff-view-alpha",
+            key_name="agent-handoff-alpha",
             provider_id="alpha-provider",
             secret_value="handoff-" + "a" * 32,
-            env_var="HANDOFF_VIEW_KEY",
+            env_var="AGENT_HANDOFF_KEY",
             due_in_days=30,
         )
         status, _headers, body = self.request(
             "POST",
             "/api/groups",
-            body={"name": "handoff-view", "key_ids": [alpha["key"]["key_id"]]},
+            body={
+                "name": "agent-handoff",
+                "key_ids": [alpha["key"]["key_id"]],
+            },
             cookie=cookie,
         )
         self.assertEqual(status, 200)
@@ -1329,7 +1331,7 @@ class OperatorHTTPTests(unittest.TestCase):
         status, _headers, body = self.request(
             "POST",
             "/api/agents/register",
-            body={"name": "handoff-viewer"},
+            body={"name": "handoff-issuer"},
             cookie=cookie,
         )
         self.assertEqual(status, 201)
@@ -1338,69 +1340,79 @@ class OperatorHTTPTests(unittest.TestCase):
             "POST",
             "/api/agents/authorize",
             body={
-                "agent_name": "handoff-viewer",
-                "group_name": "handoff-view",
+                "agent_name": "handoff-issuer",
+                "group_name": "agent-handoff",
                 "allowed_actions": ["handoff_issue"],
             },
             cookie=cookie,
         )
         self.assertEqual(status, 200)
 
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/handoffs/issue",
+            body={
+                "agent_name": "handoff-issuer",
+                "selector": "agent-handoff-alpha",
+                "description": "由 Agent 权限签发的短期交接码",
+                "ttl": "30m",
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201, body)
+        result = json.loads(body)
+        code = result["code"]
+        self.assertTrue(code.startswith("krh1."))
+        self.assertEqual(result["agent"]["name"], "handoff-issuer")
+        self.assertEqual(
+            result["handoff_code"]["description"],
+            "由 Agent 权限签发的短期交接码",
+        )
+        self.assertEqual(result["handoff_code"]["issuer"]["type"], "agent")
+        self.assertNotIn(code.encode(), self.database.read_bytes())
+
         authorizer = Authorizer(self.database)
         identity = authorizer.authenticate_agent(credential)
-        handoff_service = HandoffService(
-            self.database,
-            authorizer=authorizer,
+        self.assertEqual(
+            result["handoff_code"]["issuer"]["id"],
+            identity.agent_id,
         )
-        captured: list[str] = []
-        handoff_service.issue(
-            identity,
-            selector="handoff-view-alpha",
-            code_sink=captured.append,
-            ttl_seconds=600,
-            description="由受委托 Agent 签发的记录",
-        )
-        agent_code = captured[0]
-        captured.clear()
 
-        human_issued = self.service.issue_handoff_code(
-            self.token,
-            selector="handoff-view-alpha",
-            description="人类签发，不应出现在 Agent 记录里",
-            ttl="30m",
-        )
+        summary = self.service.summary(self.token)
+        self.assertNotIn(code, json.dumps(summary))
+        self.assertEqual(summary["handoff_codes"][0]["status"], "active")
 
         status, _headers, body = self.request(
             "POST",
-            "/api/agents/handoffs",
-            body={"agent_name": "handoff-viewer"},
+            "/api/agents/register",
+            body={"name": "handoff-denied"},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201)
+        status, _headers, _body = self.request(
+            "POST",
+            "/api/agents/authorize",
+            body={
+                "agent_name": "handoff-denied",
+                "group_name": "agent-handoff",
+                "allowed_actions": ["exec"],
+            },
             cookie=cookie,
         )
         self.assertEqual(status, 200)
-        self.assertNotIn(agent_code, body)
-        result = json.loads(body)
-        self.assertEqual(result["agent"]["name"], "handoff-viewer")
-        self.assertEqual(len(result["handoff_codes"]), 1)
-        self.assertEqual(
-            result["handoff_codes"][0]["description"],
-            "由受委托 Agent 签发的记录",
-        )
-        self.assertEqual(
-            result["handoff_codes"][0]["issuer"]["id"],
-            authorizer.authenticate_agent(credential).agent_id,
-        )
-        self.assertNotIn(
-            human_issued["handoff_code"]["code_id"],
-            {record["code_id"] for record in result["handoff_codes"]},
-        )
-
         status, _headers, body = self.request(
             "POST",
-            "/api/agents/handoffs",
-            body={"agent_name": "missing-agent"},
+            "/api/agents/handoffs/issue",
+            body={
+                "agent_name": "handoff-denied",
+                "selector": "agent-handoff-alpha",
+                "description": "没有 handoff_issue 权限",
+                "ttl": "30m",
+            },
             cookie=cookie,
         )
         self.assertEqual(status, 400)
+        self.assertIn("KEY_NOT_AVAILABLE", body)
 
     def test_agent_receive_code_issue_redeem_and_rollback(
         self,

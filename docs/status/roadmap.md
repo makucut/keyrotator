@@ -25,7 +25,7 @@ Last updated: 2026-12-09
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
 | K4 Legacy shim | Complete | Source shim was removed in `cdcfd02`; `v0.2.1` was published with release/rollback evidence retained |
 | K5 Provider rotation | Live-verified candidate | OpenRouter create/verify/store/activate/delete passed a zero-cost real-account check; key-specific guardrails, post-cleanup rollback, and more Providers remain pending |
-| K6 Recovery and release | Partial | The operator surface includes a `0.4.0` candidate for management-key setup, grouped Agent authorization, receive codes, key metadata editing, and Agent handoff-record views; unattended scheduling, recovery, sync, and provenance remain pending |
+| K6 Recovery and release | Partial | The operator surface includes a `0.4.0` candidate for management-key setup, grouped Agent authorization, receive codes, key metadata editing, and Agent-scoped handoff issuance; unattended scheduling, recovery, sync, and provenance remain pending |
 
 ## Next Sequence
 

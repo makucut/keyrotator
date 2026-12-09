@@ -1121,28 +1121,6 @@
     </div>
   </dialog>
 
-  <dialog id="agent-handoff-dialog">
-    <div class="dialog-head">
-      <div>
-        <div class="subtitle">交接码记录</div>
-        <h2 id="agent-handoff-title">查看交接码</h2>
-      </div>
-      <button id="agent-handoff-close" class="close" type="button" aria-label="关闭">
-        ×
-      </button>
-    </div>
-    <div class="dialog-body">
-      <p class="muted">
-        交接码明文只在生成时显示一次。这里只查看说明、绑定 Key、状态和到期时间。
-      </p>
-      <div id="agent-handoff-message" class="form-message" aria-live="polite"></div>
-      <div id="agent-handoff-list" class="agent-list"></div>
-      <div id="agent-handoff-empty" class="empty hidden">
-        这个 Agent 还没有签发交接码。
-      </div>
-    </div>
-  </dialog>
-
   <dialog id="rotation-dialog">
     <div class="dialog-head">
       <div>
@@ -1366,11 +1344,11 @@
       rotation: null,
       standbyKey: null,
       handoffKeyId: null,
+      handoffAgent: null,
       issuedCode: null,
       issuedAgentCredential: null,
       editingGroup: null,
       editingKey: null,
-      selectedAgentHandoffs: null,
       busy: false
     };
 
@@ -1490,12 +1468,6 @@
       agentCredentialCopyButton: document.getElementById("agent-credential-copy-button"),
       agentCredentialDone: document.getElementById("agent-credential-done"),
       agentCredentialClose: document.getElementById("agent-credential-close"),
-      agentHandoffDialog: document.getElementById("agent-handoff-dialog"),
-      agentHandoffTitle: document.getElementById("agent-handoff-title"),
-      agentHandoffMessage: document.getElementById("agent-handoff-message"),
-      agentHandoffList: document.getElementById("agent-handoff-list"),
-      agentHandoffEmpty: document.getElementById("agent-handoff-empty"),
-      agentHandoffClose: document.getElementById("agent-handoff-close"),
       toast: document.getElementById("toast")
     };
 
@@ -1817,6 +1789,36 @@
       }[String(source)] || "尚未配置";
     }
 
+    function agentCanIssueHandoff(agent) {
+      return agent.status === "active" && (agent.rules || []).some(
+        rule => (rule.allowed_actions || []).includes("handoff_issue")
+      );
+    }
+
+    function agentAuthorizedKeys(agent) {
+      const summary = state.summary || {};
+      const groups = summary.groups || [];
+      const keys = new Map();
+      const addKey = key => {
+        if (key?.key_id && key.available !== false) keys.set(key.key_id, key);
+      };
+      for (const rule of agent.rules || []) {
+        const actions = rule.allowed_actions || [];
+        if (!actions.includes("handoff_issue")) continue;
+        if (rule.scope_type === "all") {
+          (summary.keys || []).forEach(addKey);
+        } else if (rule.scope_type === "group") {
+          const group = groups.find(candidate => candidate.name === rule.scope_value);
+          (group?.keys || []).forEach(addKey);
+        } else if (rule.scope_type === "provider") {
+          (summary.keys || []).forEach(key => {
+            if (String(key.provider).toLowerCase() === String(rule.scope_value).toLowerCase()) addKey(key);
+          });
+        }
+      }
+      return [...keys.values()];
+    }
+
     function renderAccessControls(summary) {
       const groups = summary.groups || [];
       const agents = summary.agents || [];
@@ -1951,10 +1953,12 @@
             <span class="status ${agent.status === "active" ? "ok" : "bad"}">
               ${agent.status === "active" ? "可授权" : "已撤销"}
             </span>
-            <button class="button ghost" type="button"
-              data-agent-handoffs="${escapeHtml(agent.name)}">
-              查看交接码
-            </button>
+            ${agentCanIssueHandoff(agent) ? `
+              <button class="button ghost" type="button"
+                data-agent-issue-handoff="${escapeHtml(agent.name)}">
+                签发交接码
+              </button>
+            ` : ""}
           </div>
           <div class="agent-rules">
             ${agent.rules.length
@@ -2608,77 +2612,33 @@
       }
     }
 
-    async function openAgentHandoffDialog(agent) {
+    function openAgentHandoffIssueDialog(agent) {
       if (state.busy) return;
-      state.busy = true;
-      state.selectedAgentHandoffs = agent;
-      elements.agentHandoffTitle.textContent = `${agent.name} 的交接码`;
-      elements.agentHandoffList.innerHTML = "";
-      elements.agentHandoffEmpty.classList.add("hidden");
-      setMessage(elements.agentHandoffMessage, "正在读取交接码记录。");
-      elements.agentHandoffDialog.showModal();
-      try {
-        const result = await api("/api/agents/handoffs", {
-          method: "POST",
-          body: { agent_name: agent.name }
-        });
-        setMessage(elements.agentHandoffMessage, "");
-        const records = result.handoff_codes || [];
-        elements.agentHandoffEmpty.classList.toggle(
-          "hidden",
-          Boolean(records.length)
-        );
-        elements.agentHandoffList.innerHTML = records.map(record => {
-          const key = record.bound_key || {};
-          const status = record.status || "unknown";
-          const statusClass = status === "active"
-            ? "ok"
-            : status === "revoked"
-              ? "bad"
-              : "warn";
-          return `
-            <div class="group-item">
-              <div class="item-head">
-                <div>
-                  <strong>${escapeHtml(record.description || "未填写说明")}</strong>
-                  <div class="muted small">
-                    ${escapeHtml(key.key_name || key.key_id || "未知 Key")} ·
-                    编号 ${escapeHtml(String(record.code_id || "").slice(-8))} ·
-                    到期 ${escapeHtml(formatDate(record.expires_at))}
-                  </div>
-                  <div class="muted small">
-                    ${record.last_used_at
-                      ? `最近使用 ${escapeHtml(formatDate(record.last_used_at))}`
-                      : "尚未使用"}
-                  </div>
-                </div>
-                <span class="status ${statusClass}">
-                  ${escapeHtml(handoffStatusLabel(status))}
-                </span>
-              </div>
-            </div>
-          `;
-        }).join("");
-      } catch (error) {
-        if (error.status === 401) {
-          elements.agentHandoffDialog.close();
-          showUnauthenticated();
-        } else {
-          setMessage(elements.agentHandoffMessage, error.message, "error");
-        }
-      } finally {
-        state.busy = false;
-      }
-    }
-
-    function closeAgentHandoffDialog() {
-      if (state.busy) return;
-      state.selectedAgentHandoffs = null;
-      elements.agentHandoffTitle.textContent = "查看交接码";
-      elements.agentHandoffMessage.textContent = "";
-      elements.agentHandoffList.innerHTML = "";
-      elements.agentHandoffEmpty.classList.add("hidden");
-      elements.agentHandoffDialog.close();
+      const keys = agentAuthorizedKeys(agent);
+      state.handoffAgent = agent;
+      state.handoffKeyId = keys[0]?.key_id || "";
+      elements.handoffKey.innerHTML = keys.length
+        ? keys.map(key => `
+            <option value="${escapeHtml(key.key_id)}"
+              ${key.key_id === state.handoffKeyId ? "selected" : ""}>
+              ${escapeHtml(key.key_name)} · ${escapeHtml(key.provider)}
+            </option>
+          `).join("")
+        : `<option value="">没有可签发的授权 Key</option>`;
+      elements.handoffDialogTitle.textContent = `以 ${agent.name} 签发交接码`;
+      elements.handoffDescription.value = "";
+      elements.handoffTtl.value = "30m";
+      elements.handoffSubmit.disabled = !keys.length;
+      elements.handoffSubmit.textContent = "生成交接码";
+      setMessage(
+        elements.handoffMessage,
+        keys.length
+          ? "生成后明文只显示一次。"
+          : "这个 Agent 的授权组里没有可用 Key。",
+        keys.length ? undefined : "error"
+      );
+      elements.handoffDialog.showModal();
+      if (keys.length) elements.handoffDescription.focus();
     }
 
     async function addKey(event) {
@@ -2831,6 +2791,7 @@
     }
 
     function openHandoffDialog(item, keyId = null) {
+      state.handoffAgent = null;
       state.handoffKeyId = keyId || item.key_id;
       const keys = state.summary ? state.summary.keys : [];
       elements.handoffKey.innerHTML = keys.map(key => `
@@ -2863,18 +2824,23 @@
       elements.handoffSubmit.textContent = "正在生成…";
       setMessage(elements.handoffMessage, "正在创建只绑定一个 Key 的交接码。");
       try {
-        const result = await api("/api/handoffs", {
+        const agent = state.handoffAgent;
+        const result = await api(agent ? "/api/agents/handoffs/issue" : "/api/handoffs", {
           method: "POST",
           body: {
+            ...(agent ? { agent_name: agent.name } : {}),
             selector: elements.handoffKey.value,
             description,
             ttl: elements.handoffTtl.value
           }
         });
         state.issuedCode = result.code;
+        state.handoffAgent = null;
         elements.handoffDialog.close();
         elements.handoffDescription.value = "";
-        elements.codeDescription.textContent = description;
+        elements.codeDescription.textContent = agent
+          ? `${agent.name} 签发 · ${description}`
+          : description;
         elements.codeValue.value = result.code;
         elements.codeDialog.showModal();
         await loadSummary();
@@ -3075,12 +3041,12 @@
       closeAgentCredentialDialog();
     });
     elements.agentList.addEventListener("click", event => {
-      const button = event.target.closest("button[data-agent-handoffs]");
+      const button = event.target.closest("button[data-agent-issue-handoff]");
       if (!button) return;
       const agent = (state.summary?.agents || []).find(
-        candidate => candidate.name === button.dataset.agentHandoffs
+        candidate => candidate.name === button.dataset.agentIssueHandoff
       );
-      if (agent) openAgentHandoffDialog(agent);
+      if (agent) openAgentHandoffIssueDialog(agent);
     });
     elements.keyEditForm.addEventListener("submit", updateKeyMetadata);
     elements.keyEditCancel.addEventListener("click", closeKeyEditDialog);
@@ -3088,14 +3054,6 @@
     elements.keyEditDialog.addEventListener("cancel", event => {
       event.preventDefault();
       closeKeyEditDialog();
-    });
-    elements.agentHandoffClose.addEventListener(
-      "click",
-      closeAgentHandoffDialog
-    );
-    elements.agentHandoffDialog.addEventListener("cancel", event => {
-      event.preventDefault();
-      closeAgentHandoffDialog();
     });
     elements.addForm.addEventListener("submit", addKey);
     elements.providerId.addEventListener("change", () => {
@@ -3155,13 +3113,23 @@
     });
     elements.handoffForm.addEventListener("submit", issueHandoff);
     elements.handoffCancel.addEventListener("click", () => {
-      if (!state.busy) elements.handoffDialog.close();
+      if (!state.busy) {
+        state.handoffAgent = null;
+        elements.handoffDialog.close();
+      }
     });
     elements.handoffClose.addEventListener("click", () => {
-      if (!state.busy) elements.handoffDialog.close();
+      if (!state.busy) {
+        state.handoffAgent = null;
+        elements.handoffDialog.close();
+      }
     });
     elements.handoffDialog.addEventListener("cancel", event => {
-      if (state.busy) event.preventDefault();
+      if (state.busy) {
+        event.preventDefault();
+      } else {
+        state.handoffAgent = null;
+      }
     });
     elements.codeCopy.addEventListener("click", copyHandoffCode);
     elements.codeDone.addEventListener("click", closeCodeDialog);

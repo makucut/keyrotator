@@ -435,8 +435,8 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/agents/authorize/clear":
             self._clear_agent_authorization(service, token, payload)
             return
-        if path == "/api/agents/handoffs":
-            self._list_agent_handoffs(service, token, payload)
+        if path == "/api/agents/handoffs/issue":
+            self._issue_agent_handoff(service, token, payload)
             return
         self._send_json(
             {
@@ -548,7 +548,7 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return
-        self._send_json(result)
+        self._send_json(result, status=HTTPStatus.CREATED)
 
     def _plan(
         self,
@@ -906,7 +906,7 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(result)
 
-    def _list_agent_handoffs(
+    def _issue_agent_handoff(
         self,
         service: LocalOperatorService,
         token: str | None,
@@ -914,20 +914,23 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
     ) -> None:
         try:
             with self.operator_server.write_lock:
-                result = service.list_agent_handoff_codes(
+                result = service.issue_agent_handoff_code(
                     token,
                     agent_name=payload.get("agent_name"),
+                    selector=payload.get("selector"),
+                    description=payload.get("description", ""),
+                    ttl=payload.get("ttl", "8h"),
                 )
         except KeyrotatorError as error:
             self._send_error(error)
             return
         except Exception:
             self._send_error(
-                RuntimeError("agent handoff lookup failed"),
+                RuntimeError("agent handoff issuance failed"),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return
-        self._send_json(result)
+        self._send_json(result, status=HTTPStatus.CREATED)
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         if not self._require_local():

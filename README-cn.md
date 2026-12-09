@@ -28,8 +28,9 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
 管理 Key、跨 Provider 的命名 Key 组、短时接收码，以及 Key 名称/备注/环境变量
-编辑，还可以查看某个 Agent 签发的交接码记录。记录不包含交接码明文。
-OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
+编辑，也可以让有 `handoff_issue` 权限的 Agent 从页面签发范围受限的交接码。
+交接码明文仍然只在生成时显示一次。OpenRouter 轮换仍需在页面手动确认，
+没有后台定时任务。
 
 `0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
