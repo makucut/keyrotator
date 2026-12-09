@@ -20,6 +20,8 @@ consumer.
 - Protected `get`, output-safe `exec`, and metadata-only audit.
 - Generic provider rotation plans, apply state, idempotency, and rollback
   metadata.
+- A loopback-only local operator page for metadata, write-only key intake,
+  due dates, standby values, and described handoff codes.
 - The installed `keyrotator` CLI and its versioned JSON contract.
 
 ## Out Of Scope
@@ -28,8 +30,8 @@ consumer.
 - Secret sink adapters and app or target reload behavior.
 - Local Worker or cloud deployment orchestration.
 - Reading production credential stores during ordinary development.
-- A dashboard, cross-machine sync, or encrypted backup implementation until a
-  separately approved product task.
+- Unattended due-key scheduling, cross-machine sync, or encrypted backup until
+  a separately approved product task.
 
 ## Invariants
 

@@ -97,6 +97,7 @@ class HandoffCodeRecord:
     revoked_at: str | None
     last_used_at: str | None
     key: HandoffKeySnapshot | None
+    description: str = ""
 
     @property
     def status(self) -> str:
@@ -185,16 +186,19 @@ def _record_from_row(row: sqlite3.Row) -> HandoffCodeRecord:
             else None
         ),
         key=key,
+        description=str(row["description"]),
     )
 
 
 _SELECT_CODES = """
 SELECT h.code_id, h.key_id, h.issuer_type, h.issuer_id,
        h.created_at, h.expires_at, h.revoked_at, h.last_used_at,
+       COALESCE(d.description, '') AS description,
        k.key_id AS resolved_key_id, k.key_name, k.provider_id,
        k.enabled, k.lifecycle_state, k.active_version,
        k.storage_service, k.metadata_json AS key_metadata_json
 FROM handoff_codes AS h
+LEFT JOIN handoff_code_descriptions AS d ON d.code_id = h.code_id
 LEFT JOIN keys AS k ON k.key_id = h.key_id
 """
 
@@ -217,6 +221,7 @@ class HandoffCodeRepository:
         created_at: str,
         expires_at: str,
         ttl_seconds: int,
+        description: str,
         before_commit: Callable[[], None],
     ) -> HandoffCodeRecord:
         self.initialize()
@@ -241,6 +246,22 @@ class HandoffCodeRepository:
                         expires_at,
                     ),
                 )
+                connection.execute(
+                    """
+                    INSERT INTO handoff_code_descriptions (
+                        code_id, description
+                    )
+                    VALUES (?, ?)
+                    """,
+                    (code_id, description),
+                )
+                audit_metadata: dict[str, object] = {
+                    "expires_at": expires_at,
+                    "ttl_seconds": ttl_seconds,
+                    "binding": "exact-key",
+                }
+                if description:
+                    audit_metadata["described"] = True
                 append_event(
                     connection,
                     occurred_at=created_at,
@@ -250,11 +271,7 @@ class HandoffCodeRepository:
                     result="success",
                     key_id=key_id,
                     code_id=code_id,
-                    metadata={
-                        "expires_at": expires_at,
-                        "ttl_seconds": ttl_seconds,
-                        "binding": "exact-key",
-                    },
+                    metadata=audit_metadata,
                 )
                 before_commit()
                 connection.commit()
@@ -447,6 +464,7 @@ class HandoffCodeRepository:
                                 revoked_at=code.revoked_at,
                                 last_used_at=redeemed_at,
                                 key=code.key,
+                                description=code.description,
                             ),
                             key=code.key,
                             redeemed_at=redeemed_at,

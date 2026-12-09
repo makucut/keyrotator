@@ -6,7 +6,7 @@ Last updated: 2026-12-09
 
 - Source candidate: `0.3.0`, not yet published
 - Branch: `main`
-- Test baseline: 167 tests
+- Test baseline: 180 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.2.1`
@@ -24,6 +24,9 @@ Last updated: 2026-12-09
 - OpenRouter Management API adapter with fake-transport coverage,
   Keychain-backed replacement storage, and post-commit cleanup.
 - Zero-cost live OpenRouter rotation and cleanup verified on 2026-12-09.
+- A loopback-only Chinese operator page with local human authentication,
+  metadata inventory, write-only key intake, provider expiry/status, standby
+  key activation, OpenRouter rotation, and described handoff codes.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
@@ -34,8 +37,8 @@ Last updated: 2026-12-09
 - Additional Provider adapters require separate design and fake-transport
   coverage.
 - Key-specific OpenRouter guardrail assignments are not copied automatically.
-- Recovery, trusted-machine sync, dashboard, and release hardening remain
-  separate product work.
+- Recovery, trusted-machine sync, unattended rotation scheduling, additional
+  Provider adapters, and release hardening remain separate product work.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - The latest published package remains `0.2.1`; `0.3.0` has no release tag.

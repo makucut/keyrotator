@@ -125,6 +125,10 @@ class HandoffCodeTTLInvalidError(HandoffCodeError):
     code = "HANDOFF_CODE_TTL_INVALID"
 
 
+class HandoffDescriptionInvalidError(HandoffCodeError):
+    code = "HANDOFF_DESCRIPTION_INVALID"
+
+
 class MetadataValidationError(MigrationInputError):
     code = "AUDIT_METADATA_INVALID"
 

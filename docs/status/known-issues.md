@@ -14,7 +14,8 @@ No current P0 issues.
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
 | KI-02 | OpenRouter key-specific guardrails are not copied and no standalone post-cleanup rollback command exists | A zero-cost live rotation passed, including replacement verification and cleanup, but the adapter only copies workspace and key-level limit fields | Add guarded policy migration and rollback before claiming complete policy parity or a longer rollback window |
-| KI-03 | Recovery, trusted-machine sync, and operator surface are not implemented | Product spec describes target behavior; no implementation is claimed | Reconfirm scope before implementation |
+| KI-03 | Recovery, trusted-machine sync, and unattended due-key processing are not implemented | The local operator page handles metadata, key intake, standby activation, and on-demand rotation; there is no background scheduler or trusted sync | Reconfirm unattended scheduling and recovery scope before implementation |
+| KI-07 | Automatic Provider lifecycle support is limited to OpenRouter | Other Providers can store and activate standby values, but old Provider keys require console cleanup | Add adapters behind fake transports and explicit capability reporting |
 
 ## P2
 

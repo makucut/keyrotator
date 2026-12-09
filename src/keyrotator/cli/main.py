@@ -43,6 +43,10 @@ ROUTED_COMMANDS = {
     "contract": ("keyrotator.cli.commands.contract", "run_contract_command"),
     "get": ("keyrotator.cli.commands.get", "run_get_command"),
     "migrate": ("keyrotator.cli.commands.migrate", "run_migrate_command"),
+    "operator": (
+        "keyrotator.cli.commands.operator",
+        "run_operator_command",
+    ),
     "rotate": ("keyrotator.cli.commands.rotate", "run_rotation_command"),
 }
 KEY_COMMANDS = {"inventory", "which"}
@@ -57,6 +61,7 @@ Generic local key access and audit commands:
   get         return one authorized key value to an approved consumer
   inventory   list keys authorized for the caller
   migrate     inspect and initialize the keyrotator database
+  operator    open the loopback-only human key management page
   rotate      create and apply provider-agnostic rotation plans
   which       resolve one authorized key selector
   exec        inject one authorized key into a child command

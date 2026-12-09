@@ -46,6 +46,11 @@ Before a release:
 
 ### Added
 
+- A loopback-only Chinese operator page with Touch ID or Mac-password
+  authentication, metadata inventory, write-only key intake, due dates,
+  standby-key activation, OpenRouter plan/apply, and described handoff codes.
+- Handoff-code descriptions stored separately from code hashes and exposed only
+  as metadata after issuance.
 - OpenRouter Management API Provider adapter for key creation, replacement
   verification, Keychain-backed storage, local activation, and previous-key
   deletion.
@@ -64,6 +69,9 @@ Before a release:
 
 - OpenRouter management credentials use protected environment injection and are
   never accepted in argv or written to task/audit/output records.
+- The operator page is an additive local surface. Existing Contract v1 command
+  and handoff metadata remain unchanged; operator descriptions are stored
+  separately and fetched only by the page.
 - Failed verification or secure storage revokes the newly created Provider key
   and preserves the previous local active version.
 - Default tests use fake Provider transports only.
@@ -73,7 +81,7 @@ Before a release:
 
 ### Verification
 
-- keyrotator: 167/167 tests passed with `ResourceWarning` treated as an error.
+- keyrotator: 180/180 tests passed with `ResourceWarning` treated as an error.
 - makucut-keys cross-project installed suite: 5/5 tests passed.
 - local `uvx`: `keyrotator 0.3.0`; combined `keyrotator-cli=ok`.
 - clean wheel/sdist build passed the artifact audit and includes the OpenRouter

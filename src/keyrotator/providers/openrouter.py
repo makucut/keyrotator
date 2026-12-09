@@ -41,10 +41,23 @@ class ProviderTransportError(RuntimeError):
     """Provider transport failure with deliberately minimal detail."""
 
 
+class ProviderCredentialInvalidError(RuntimeError):
+    """The submitted Provider credential cannot be used as a regular key."""
+
+
 @dataclass(frozen=True)
 class ProviderHttpResponse:
     status: int
     body: Mapping[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class OpenRouterCredentialInspection:
+    """Non-secret facts learned while validating one OpenRouter key."""
+
+    resource_id: str | None
+    provider_name: str | None
+    metadata: Mapping[str, object]
 
 
 class ProviderHttpTransport(Protocol):
@@ -194,6 +207,133 @@ class OpenRouterRotationAdapter:
     def _management_key(self) -> SecretMaterial | None:
         credential = self._management_credential()
         return credential if credential else None
+
+    @staticmethod
+    def _safe_current_key_metadata(
+        data: Mapping[str, object],
+    ) -> dict[str, object]:
+        fields = (
+            "allowed_data_regions",
+            "byok_usage",
+            "byok_usage_daily",
+            "byok_usage_monthly",
+            "byok_usage_weekly",
+            "effective_budget",
+            "expires_at",
+            "free_model_daily_requests",
+            "include_byok_in_limit",
+            "is_free_tier",
+            "limit",
+            "limit_remaining",
+            "limit_reset",
+            "usage",
+            "usage_daily",
+            "usage_monthly",
+            "usage_weekly",
+            "workspace_id",
+        )
+        metadata: dict[str, object] = {}
+        for field in fields:
+            if field in data:
+                metadata[field] = data[field]
+        return metadata
+
+    @staticmethod
+    def _list_items(
+        response: ProviderHttpResponse,
+    ) -> tuple[Mapping[str, object], ...]:
+        if response.body is None:
+            return ()
+        raw_items = response.body.get("data")
+        if raw_items is None and isinstance(response.body.get("items"), list):
+            raw_items = response.body.get("items")
+        if not isinstance(raw_items, list):
+            return ()
+        return tuple(
+            item
+            for item in raw_items
+            if isinstance(item, Mapping)
+        )
+
+    def _link_current_resource(
+        self,
+        *,
+        data: Mapping[str, object],
+    ) -> tuple[str | None, str | None]:
+        management_credential = self._management_key()
+        if management_credential is None:
+            return None, None
+        label = data.get("label")
+        workspace_id = data.get("workspace_id")
+        if not isinstance(label, str) or not label:
+            return None, None
+        try:
+            response = self._request(
+                method="GET",
+                path="/keys",
+                credential=management_credential,
+            )
+        except Exception:
+            return None, None
+        if response.status != 200:
+            return None, None
+
+        matches: list[Mapping[str, object]] = []
+        for item in self._list_items(response):
+            item_label = item.get("label")
+            item_workspace = item.get("workspace_id")
+            if item_label != label:
+                continue
+            if (
+                workspace_id is not None
+                and item_workspace != workspace_id
+            ):
+                continue
+            matches.append(item)
+        if len(matches) != 1:
+            return None, None
+
+        resource_id = matches[0].get("hash")
+        provider_name = matches[0].get("name")
+        return (
+            resource_id if isinstance(resource_id, str) and resource_id else None,
+            provider_name
+            if isinstance(provider_name, str) and provider_name
+            else None,
+        )
+
+    def inspect_credential(
+        self,
+        credential: SecretMaterial,
+    ) -> OpenRouterCredentialInspection:
+        """Validate one regular key and link its non-secret resource hash."""
+
+        try:
+            response = self._request(
+                method="GET",
+                path="/key",
+                credential=credential,
+            )
+        except Exception as error:
+            raise ProviderCredentialInvalidError(
+                "the OpenRouter key could not be verified"
+            ) from error
+        data = self._data(response)
+        if (
+            response.status != 200
+            or data is None
+            or data.get("is_management_key") is not False
+            or data.get("is_provisioning_key") is True
+        ):
+            raise ProviderCredentialInvalidError(
+                "the OpenRouter key could not be verified"
+            )
+        resource_id, provider_name = self._link_current_resource(data=data)
+        return OpenRouterCredentialInspection(
+            resource_id=resource_id,
+            provider_name=provider_name,
+            metadata=self._safe_current_key_metadata(data),
+        )
 
     def _request(
         self,

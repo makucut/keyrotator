@@ -21,6 +21,7 @@ from keyrotator.errors import (
     HandoffCodeSinkInvalidError,
     HandoffCodeSinkRequiredError,
     HandoffCodeTTLInvalidError,
+    HandoffDescriptionInvalidError,
     HandoffManagementForbiddenError,
     KeyrotatorError,
 )
@@ -195,6 +196,7 @@ class HandoffService:
         selector: str,
         code_sink: Callable[[str], None] | None,
         ttl_seconds: int = DEFAULT_HANDOFF_TTL_SECONDS,
+        description: str = "",
         request_fields: Mapping[str, Any] | None = None,
     ) -> HandoffCodeRecord:
         if code_sink is None:
@@ -204,6 +206,21 @@ class HandoffService:
         if ttl_seconds <= 0:
             raise HandoffCodeTTLInvalidError(
                 "handoff code TTL must be positive"
+            )
+        clean_description = (
+            description.strip()
+            if isinstance(description, str)
+            else ""
+        )
+        if (
+            len(clean_description) > 280
+            or any(
+                ord(character) < 32 and character not in "\n\t"
+                for character in clean_description
+            )
+        ):
+            raise HandoffDescriptionInvalidError(
+                "handoff description is invalid"
             )
         key = self.authorizer.authorize_key(
             identity,
@@ -229,6 +246,7 @@ class HandoffService:
                 created_at=created_at.isoformat(),
                 expires_at=expires_at.isoformat(),
                 ttl_seconds=ttl_seconds,
+                description=clean_description,
                 before_commit=lambda: code_sink(code),
             )
         finally:

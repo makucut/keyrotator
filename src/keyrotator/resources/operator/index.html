@@ -1,0 +1,1929 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyrotator 本机控制台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #15201c;
+      --muted: #65716b;
+      --line: #d9e1dc;
+      --paper: #f7f4ec;
+      --surface: #fffdf8;
+      --accent: #176b4d;
+      --accent-soft: #dcefe5;
+      --warn: #8a4b13;
+      --warn-soft: #fbecd8;
+      --danger: #9c2f32;
+      --danger-soft: #f9e0df;
+      --shadow: 0 14px 40px rgba(32, 54, 43, .10);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 8%, #e5f1e8 0, transparent 26rem),
+        linear-gradient(135deg, var(--paper), #eef1e9);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+        "PingFang SC", "Hiragino Sans GB", sans-serif;
+      line-height: 1.55;
+    }
+
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .52; }
+    a { color: var(--accent); }
+
+    .shell {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      color: white;
+      background: var(--accent);
+      box-shadow: 0 8px 20px rgba(23, 107, 77, .22);
+      font-weight: 750;
+      letter-spacing: -.04em;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      margin-bottom: 2px;
+      font-size: clamp(20px, 3vw, 28px);
+      letter-spacing: -.035em;
+    }
+    h2 {
+      margin-bottom: 4px;
+      font-size: 19px;
+      letter-spacing: -.02em;
+    }
+    h3 {
+      margin-bottom: 10px;
+      font-size: 16px;
+    }
+    .subtitle, .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .session-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+    }
+
+    .session-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 360px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, .82);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #aab4ae;
+    }
+    .dot.online { background: #1b9b68; box-shadow: 0 0 0 4px #dcefe5; }
+
+    .button {
+      min-height: 40px;
+      padding: 9px 15px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: var(--accent);
+      color: white;
+      font-weight: 650;
+      transition: transform .12s ease, filter .12s ease;
+    }
+    .button:hover:not(:disabled) { filter: brightness(.96); }
+    .button:active:not(:disabled) { transform: translateY(1px); }
+    .button.secondary {
+      border-color: var(--line);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .button.ghost {
+      min-height: 36px;
+      padding: 7px 11px;
+      border-color: var(--line);
+      background: transparent;
+      color: var(--ink);
+    }
+    .button.danger {
+      background: var(--danger);
+      color: white;
+    }
+
+    .hidden { display: none !important; }
+
+    .auth-card {
+      max-width: 620px;
+      margin: 10vh auto 0;
+      padding: clamp(26px, 5vw, 46px);
+      border: 1px solid rgba(217, 225, 220, .9);
+      border-radius: 26px;
+      background: rgba(255, 253, 248, .92);
+      box-shadow: var(--shadow);
+    }
+    .auth-card h2 {
+      font-size: clamp(25px, 4vw, 36px);
+      margin-bottom: 12px;
+      letter-spacing: -.04em;
+    }
+    .auth-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 26px;
+    }
+    .auth-note {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--paper);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .notice {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      margin-bottom: 20px;
+      padding: 14px 16px;
+      border: 1px solid #c8ded1;
+      border-radius: 15px;
+      background: rgba(220, 239, 229, .72);
+      font-size: 13px;
+    }
+    .notice.warn {
+      border-color: #ecd1ac;
+      background: rgba(251, 236, 216, .78);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .metric {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255, 253, 248, .82);
+    }
+    .metric strong {
+      display: block;
+      font-size: 28px;
+      letter-spacing: -.04em;
+    }
+    .metric span { color: var(--muted); font-size: 13px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(300px, .8fr) minmax(0, 1.65fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255, 253, 248, .9);
+      box-shadow: 0 8px 25px rgba(32, 54, 43, .05);
+      overflow: hidden;
+    }
+    .card.pad { padding: 20px; }
+    .card-head {
+      padding: 20px 20px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+    }
+    .card-body { padding: 18px 20px 20px; }
+
+    .field { margin-bottom: 15px; }
+    .field:last-child { margin-bottom: 0; }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    input, select, textarea {
+      width: 100%;
+      min-height: 43px;
+      padding: 10px 12px;
+      border: 1px solid #cbd5cf;
+      border-radius: 11px;
+      color: var(--ink);
+      background: white;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(23, 107, 77, .12);
+    }
+    textarea {
+      min-height: 104px;
+      resize: vertical;
+    }
+    .field-hint {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .form-message {
+      min-height: 22px;
+      margin: 12px 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .form-message.error { color: var(--danger); }
+    .form-message.success { color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      min-width: 760px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      padding: 11px 14px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: #f6f8f4;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-align: left;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    td {
+      padding: 14px;
+      border-bottom: 1px solid #e9eeeb;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: 0; }
+    .key-primary { font-weight: 700; white-space: nowrap; }
+    .cell-stack {
+      display: grid;
+      gap: 3px;
+    }
+    .cell-stack .status { justify-self: start; }
+    .action-stack {
+      display: grid;
+      gap: 7px;
+      min-width: 138px;
+    }
+    .action-stack .button { width: 100%; }
+    .small { font-size: 12px; }
+    .mono {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #edf1ee;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status.ok { color: var(--accent); background: var(--accent-soft); }
+    .status.warn { color: var(--warn); background: var(--warn-soft); }
+    .status.bad { color: var(--danger); background: var(--danger-soft); }
+
+    .empty {
+      padding: 44px 24px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .audit-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .audit-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: 1px solid #e9eeeb;
+    }
+    .audit-item:last-child { border-bottom: 0; }
+    .audit-action {
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+    .audit-meta {
+      color: var(--muted);
+      font-size: 11px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    dialog {
+      width: min(680px, calc(100% - 28px));
+      max-height: calc(100vh - 40px);
+      padding: 0;
+      border: 0;
+      border-radius: 22px;
+      color: var(--ink);
+      background: var(--surface);
+      box-shadow: 0 28px 90px rgba(21, 32, 28, .28);
+    }
+    dialog::backdrop { background: rgba(21, 32, 28, .36); }
+    .dialog-head {
+      padding: 24px 24px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .dialog-body {
+      padding: 16px 24px 24px;
+      overflow-y: auto;
+    }
+    .close {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 18px;
+    }
+    .dialog-steps {
+      margin: 16px 0;
+      padding-left: 22px;
+    }
+    .dialog-steps li { margin-bottom: 8px; }
+    .digest-box {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--paper);
+      word-break: break-all;
+    }
+    .code-box {
+      margin: 14px 0;
+      padding: 14px;
+      border: 1px solid #b9d8c8;
+      border-radius: 13px;
+      background: var(--accent-soft);
+    }
+    .code-box textarea {
+      width: 100%;
+      min-height: 74px;
+      padding: 10px;
+      border: 1px solid #9fc9b4;
+      border-radius: 10px;
+      background: white;
+      color: var(--ink);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      resize: none;
+    }
+    .handoff-note {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      max-width: min(420px, calc(100% - 40px));
+      padding: 12px 15px;
+      border-radius: 12px;
+      color: white;
+      background: #25342d;
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { background: var(--danger); }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: 1fr; }
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .session-area { width: 100%; }
+      .session-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    }
+
+    @media (max-width: 620px) {
+      .shell {
+        width: min(100% - 20px, 1180px);
+        padding-top: 18px;
+      }
+      .auth-card { margin-top: 4vh; }
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .metric {
+        padding: 14px;
+        min-height: 106px;
+      }
+      .metric strong { font-size: 24px; }
+      #keys-table,
+      #handoff-table {
+        min-width: 0;
+      }
+      #keys-table thead,
+      #handoff-table thead {
+        display: none;
+      }
+      #keys-table tbody tr,
+      #handoff-table tbody tr {
+        display: grid;
+        gap: 3px;
+        padding: 15px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      #keys-table tbody tr:last-child,
+      #handoff-table tbody tr:last-child {
+        border-bottom: 0;
+      }
+      #keys-table td,
+      #handoff-table td {
+        display: grid;
+        grid-template-columns: 82px minmax(0, 1fr);
+        gap: 8px;
+        padding: 4px 0;
+        border: 0;
+      }
+      #keys-table td::before,
+      #handoff-table td::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .02em;
+      }
+      #keys-table .action-stack {
+        min-width: 0;
+        width: 100%;
+      }
+      th, td { padding: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">KR</div>
+        <div>
+          <h1>Keyrotator 本机控制台</h1>
+          <div class="subtitle">管理 Key 的位置、状态和轮换</div>
+        </div>
+      </div>
+      <div id="session-area" class="session-area">
+        <span class="session-pill">
+          <span id="session-dot" class="dot"></span>
+          <span id="session-label">等待本机验证</span>
+        </span>
+        <button id="logout-button" class="button secondary hidden" type="button">
+          退出
+        </button>
+      </div>
+    </header>
+
+    <section id="auth-view" class="auth-card">
+      <div class="subtitle">仅在本机打开</div>
+      <h2>先确认是你本人</h2>
+      <p class="muted">
+        添加和轮换 Key 会改变本机保存的凭据。页面只监听
+        <span class="mono">127.0.0.1</span>，每次打开服务后需要重新验证。
+      </p>
+      <div class="auth-actions">
+        <button id="login-button" class="button" type="button">
+          使用 Touch ID 或 Mac 密码继续
+        </button>
+      </div>
+      <div id="login-message" class="form-message" aria-live="polite"></div>
+      <div class="auth-note">
+        页面不会显示 Key 的完整内容。填写新 Key 后，内容会直接写入 macOS
+        钥匙串，页面只保留名称和状态等非敏感信息。
+      </div>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <div id="management-notice" class="notice warn hidden">
+        <div aria-hidden="true">!</div>
+        <div>
+          当前启动的服务没有读到 OpenRouter 管理 Key。你仍可添加和查看
+          OpenRouter Key，但自动轮换按钮会保持关闭。管理 Key 只通过保护环境
+          读入，不进入页面或命令行参数。
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <strong id="count-total">0</strong>
+          <span>已登记 Key</span>
+        </div>
+        <div class="metric">
+          <strong id="count-available">0</strong>
+          <span>钥匙串中可用</span>
+        </div>
+        <div class="metric">
+          <strong id="count-ready">0</strong>
+          <span>可以自动轮换</span>
+        </div>
+        <div class="metric">
+          <strong id="count-due">0</strong>
+          <span>到期或 7 天内到期</span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <section class="card pad" aria-labelledby="add-title">
+          <h2 id="add-title">添加 Key</h2>
+          <p class="muted">页面不会把填写的 Key 再显示回来。</p>
+          <form id="add-form">
+            <div class="field">
+              <label for="provider-id">Provider</label>
+              <input id="provider-id" name="provider_id" list="provider-options"
+                required maxlength="64" autocomplete="off" spellcheck="false"
+                value="openrouter" placeholder="例如 openrouter 或 google">
+              <datalist id="provider-options">
+                <option value="openrouter">
+                <option value="google">
+                <option value="cloudflare">
+                <option value="deepseek">
+                <option value="openai">
+              </datalist>
+              <div id="provider-hint" class="field-hint">
+                保存前会用一次免费请求验证这个 OpenRouter Key。
+              </div>
+            </div>
+            <div class="field">
+              <label for="key-name">Key 名称</label>
+              <input id="key-name" name="key_name" required maxlength="64"
+                autocomplete="off" spellcheck="false"
+                placeholder="例如 openrouter-production">
+            </div>
+            <div class="field">
+              <label for="secret-value">Key 内容</label>
+              <input id="secret-value" name="secret_value" type="password"
+                required maxlength="16384" autocomplete="new-password"
+                spellcheck="false" placeholder="粘贴完整 Key">
+            </div>
+            <div class="field">
+              <label for="env-var">环境变量名（可选）</label>
+              <input id="env-var" name="env_var" maxlength="128"
+                autocomplete="off" spellcheck="false"
+                placeholder="例如 OPENROUTER_API_KEY">
+              <div class="field-hint">
+                填写后，这个名称会作为非敏感绑定信息保存，方便调用时识别。
+              </div>
+            </div>
+            <div class="field">
+              <label for="due-days">多少天后到期</label>
+              <input id="due-days" name="due_in_days" type="number"
+                required min="1" max="3650" step="1" value="30">
+              <div class="field-hint">
+                页面会用这个日期提醒你轮换。它不会在后台自行调用付费模型。
+              </div>
+            </div>
+            <div id="add-message" class="form-message" aria-live="polite"></div>
+            <button id="add-button" class="button" type="submit">
+              保存到本机
+            </button>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="keys-title">
+          <div class="card-head">
+            <div>
+              <h2 id="keys-title">Key 状态</h2>
+              <p class="muted">这里只显示非敏感信息。</p>
+            </div>
+            <button id="refresh-button" class="button ghost" type="button">
+              刷新
+            </button>
+          </div>
+          <div class="card-body table-wrap">
+            <table id="keys-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>版本与状态</th>
+                  <th>轮换</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="key-rows"></tbody>
+            </table>
+            <div id="keys-empty" class="empty hidden">
+              还没有 Key。先在左侧添加一个。
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card pad" style="margin-top: 18px" aria-labelledby="handoff-title">
+        <div class="card-head" style="padding: 0">
+          <div>
+            <h2 id="handoff-title">交接码</h2>
+            <p class="muted">
+              把单个 Key 的短期访问权交给受委托 Agent，不必在聊天里粘贴 Key 值。
+            </p>
+          </div>
+        </div>
+        <div class="card-body table-wrap" style="padding: 12px 0 0">
+          <table id="handoff-table">
+            <thead>
+              <tr>
+                <th>说明与 Key</th>
+                <th>状态</th>
+                <th>到期时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="handoff-rows"></tbody>
+          </table>
+          <div id="handoff-empty" class="empty hidden">
+            还没有交接码。可以在 Key 列表里为某个 Key 申请。
+          </div>
+        </div>
+      </section>
+
+      <section class="card pad" style="margin-top: 18px" aria-labelledby="audit-title">
+        <div class="card-head" style="padding: 0">
+          <div>
+            <h2 id="audit-title">最近操作</h2>
+            <p class="muted">只记录操作类型、时间和结果。</p>
+          </div>
+          <span id="database-path" class="muted small mono"></span>
+        </div>
+        <div class="card-body" style="padding: 12px 0 0">
+          <ul id="audit-list" class="audit-list"></ul>
+          <div id="audit-empty" class="empty hidden">还没有操作记录。</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="rotation-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">确认轮换</div>
+        <h2 id="rotation-title">轮换 Key</h2>
+      </div>
+      <button id="rotation-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="rotation-copy" class="muted">
+        请确认下面的计划。开始后会创建替代 Key、验证、保存到本机并删除旧 Key。
+      </p>
+      <div id="rotation-summary"></div>
+      <ol id="rotation-steps" class="dialog-steps"></ol>
+      <div class="digest-box">
+        <div class="muted small">计划指纹</div>
+        <div id="rotation-digest" class="mono"></div>
+      </div>
+      <div id="rotation-message" class="form-message" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button id="rotation-cancel" class="button secondary" type="button">
+          稍后再说
+        </button>
+        <button id="rotation-apply" class="button" type="button">
+          确认执行轮换
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="standby-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">备用值</div>
+        <h2 id="standby-title">放入备用 Key</h2>
+      </div>
+      <button id="standby-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p class="muted">
+        先到 Provider 平台新建一个 Key，再填入这里。它只保存在本机钥匙串，
+        页面不会把它显示回来。
+      </p>
+      <form id="standby-form">
+        <div class="field">
+          <label for="standby-secret">备用 Key 内容</label>
+          <input id="standby-secret" type="password" required maxlength="16384"
+            autocomplete="new-password" spellcheck="false"
+            placeholder="粘贴新建的备用 Key">
+        </div>
+        <div class="field">
+          <label for="standby-note">说明（可选）</label>
+          <input id="standby-note" maxlength="200" autocomplete="off"
+            placeholder="例如 2027-01 替换，交给 worker-a">
+        </div>
+        <div id="standby-message" class="form-message" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button id="standby-cancel" class="button secondary" type="button">
+            取消
+          </button>
+          <button id="standby-submit" class="button" type="submit">
+            保存备用 Key
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="activate-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">切换本机版本</div>
+        <h2 id="activate-title">使用备用 Key</h2>
+      </div>
+      <button id="activate-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="activate-copy" class="muted">
+        确认后，本机后续访问会改用备用 Key。旧 Key 不会自动从 Provider 平台删除。
+      </p>
+      <div id="activate-note" class="auth-note"></div>
+      <div id="activate-message" class="form-message" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button id="activate-cancel" class="button secondary" type="button">
+          取消
+        </button>
+        <button id="activate-submit" class="button" type="button">
+          确认切换
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="handoff-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">短期交接</div>
+        <h2 id="handoff-dialog-title">申请交接码</h2>
+      </div>
+      <button id="handoff-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p class="muted">
+        交接码只绑定一个 Key，并会按你选的时间过期。把说明和交接码交给受委托
+        Agent，让它通过 <span class="mono">keyrotator get --code-stdin</span> 使用。
+      </p>
+      <form id="handoff-form">
+        <div class="field">
+          <label for="handoff-key">Key</label>
+          <select id="handoff-key" required></select>
+        </div>
+        <div class="field">
+          <label for="handoff-description">说明</label>
+          <textarea id="handoff-description" required maxlength="280"
+            rows="4" placeholder="例如 交给 makucut-keys 联调使用；仅限本次验证"></textarea>
+          <div class="field-hint">
+            这里只写用途和边界，不要粘贴 Key 值。
+          </div>
+        </div>
+        <div class="field">
+          <label for="handoff-ttl">有效时间</label>
+          <select id="handoff-ttl">
+            <option value="30m">30 分钟</option>
+            <option value="2h">2 小时</option>
+            <option value="8h" selected>8 小时</option>
+            <option value="24h">24 小时</option>
+          </select>
+        </div>
+        <div id="handoff-message" class="form-message" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button id="handoff-cancel" class="button secondary" type="button">
+            取消
+          </button>
+          <button id="handoff-submit" class="button" type="submit">
+            生成交接码
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="code-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">只显示一次</div>
+        <h2>交接码已生成</h2>
+      </div>
+      <button id="code-close" class="close" type="button" aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="code-description" class="muted"></p>
+      <div class="code-box">
+        <label for="code-value">交接码</label>
+        <textarea id="code-value" readonly spellcheck="false"></textarea>
+      </div>
+      <p class="muted">
+        关闭后页面不再显示它。需要再用时，请重新申请。不要把交接码写进仓库、
+        日志或长期聊天记录。
+      </p>
+      <div class="dialog-actions">
+        <button id="code-copy" class="button secondary" type="button">
+          复制交接码
+        </button>
+        <button id="code-done" class="button" type="button">
+          我已保存
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      session: null,
+      summary: null,
+      rotation: null,
+      standbyKey: null,
+      handoffKeyId: null,
+      issuedCode: null,
+      busy: false
+    };
+
+    const elements = {
+      authView: document.getElementById("auth-view"),
+      appView: document.getElementById("app-view"),
+      loginButton: document.getElementById("login-button"),
+      loginMessage: document.getElementById("login-message"),
+      logoutButton: document.getElementById("logout-button"),
+      sessionDot: document.getElementById("session-dot"),
+      sessionLabel: document.getElementById("session-label"),
+      managementNotice: document.getElementById("management-notice"),
+      addForm: document.getElementById("add-form"),
+      addButton: document.getElementById("add-button"),
+      addMessage: document.getElementById("add-message"),
+      providerId: document.getElementById("provider-id"),
+      providerHint: document.getElementById("provider-hint"),
+      keyName: document.getElementById("key-name"),
+      secretValue: document.getElementById("secret-value"),
+      envVar: document.getElementById("env-var"),
+      dueDays: document.getElementById("due-days"),
+      refreshButton: document.getElementById("refresh-button"),
+      keyRows: document.getElementById("key-rows"),
+      keysEmpty: document.getElementById("keys-empty"),
+      countTotal: document.getElementById("count-total"),
+      countAvailable: document.getElementById("count-available"),
+      countReady: document.getElementById("count-ready"),
+      countDue: document.getElementById("count-due"),
+      handoffRows: document.getElementById("handoff-rows"),
+      handoffEmpty: document.getElementById("handoff-empty"),
+      auditList: document.getElementById("audit-list"),
+      auditEmpty: document.getElementById("audit-empty"),
+      databasePath: document.getElementById("database-path"),
+      rotationDialog: document.getElementById("rotation-dialog"),
+      rotationTitle: document.getElementById("rotation-title"),
+      rotationCopy: document.getElementById("rotation-copy"),
+      rotationSummary: document.getElementById("rotation-summary"),
+      rotationSteps: document.getElementById("rotation-steps"),
+      rotationDigest: document.getElementById("rotation-digest"),
+      rotationMessage: document.getElementById("rotation-message"),
+      rotationApply: document.getElementById("rotation-apply"),
+      rotationCancel: document.getElementById("rotation-cancel"),
+      rotationClose: document.getElementById("rotation-close"),
+      standbyDialog: document.getElementById("standby-dialog"),
+      standbyTitle: document.getElementById("standby-title"),
+      standbyForm: document.getElementById("standby-form"),
+      standbySecret: document.getElementById("standby-secret"),
+      standbyNote: document.getElementById("standby-note"),
+      standbyMessage: document.getElementById("standby-message"),
+      standbySubmit: document.getElementById("standby-submit"),
+      standbyCancel: document.getElementById("standby-cancel"),
+      standbyClose: document.getElementById("standby-close"),
+      activateDialog: document.getElementById("activate-dialog"),
+      activateTitle: document.getElementById("activate-title"),
+      activateCopy: document.getElementById("activate-copy"),
+      activateNote: document.getElementById("activate-note"),
+      activateMessage: document.getElementById("activate-message"),
+      activateSubmit: document.getElementById("activate-submit"),
+      activateCancel: document.getElementById("activate-cancel"),
+      activateClose: document.getElementById("activate-close"),
+      handoffDialog: document.getElementById("handoff-dialog"),
+      handoffDialogTitle: document.getElementById("handoff-dialog-title"),
+      handoffForm: document.getElementById("handoff-form"),
+      handoffKey: document.getElementById("handoff-key"),
+      handoffDescription: document.getElementById("handoff-description"),
+      handoffTtl: document.getElementById("handoff-ttl"),
+      handoffMessage: document.getElementById("handoff-message"),
+      handoffSubmit: document.getElementById("handoff-submit"),
+      handoffCancel: document.getElementById("handoff-cancel"),
+      handoffClose: document.getElementById("handoff-close"),
+      codeDialog: document.getElementById("code-dialog"),
+      codeDescription: document.getElementById("code-description"),
+      codeValue: document.getElementById("code-value"),
+      codeCopy: document.getElementById("code-copy"),
+      codeDone: document.getElementById("code-done"),
+      codeClose: document.getElementById("code-close"),
+      toast: document.getElementById("toast")
+    };
+
+    const labels = {
+      available: "可用",
+      unavailable: "不可用",
+      ready: "可以自动轮换",
+      manual: "需要手动处理",
+      linked: "已关联管理端",
+      unlinked: "未关联管理端",
+      secretPresent: "钥匙串中有值",
+      secretMissing: "钥匙串中缺值",
+      verified: "Key 已验证"
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function formatDate(value) {
+      if (!value) return "未记录";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return new Intl.DateTimeFormat("zh-CN", {
+        dateStyle: "short",
+        timeStyle: "short"
+      }).format(date);
+    }
+
+    function safeText(value, fallback = "-") {
+      return value === null || value === undefined || value === ""
+        ? fallback
+        : String(value);
+    }
+
+    function showToast(message, isError = false) {
+      elements.toast.textContent = message;
+      elements.toast.className = `toast show${isError ? " error" : ""}`;
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => {
+        elements.toast.className = "toast";
+      }, 3500);
+    }
+
+    function setMessage(element, message, kind = "") {
+      element.textContent = message;
+      element.className = `form-message${kind ? ` ${kind}` : ""}`;
+    }
+
+    async function api(path, options = {}) {
+      const method = options.method || "GET";
+      const headers = {
+        "Accept": "application/json",
+        "X-Keyrotator-Request": "1"
+      };
+      if (method !== "GET") {
+        headers["Content-Type"] = "application/json";
+      }
+      const response = await fetch(path, {
+        method,
+        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        body: options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body)
+      });
+      let payload = {};
+      try {
+        payload = await response.json();
+      } catch (_error) {
+        payload = {};
+      }
+      if (!response.ok) {
+        const error = new Error(
+          operatorErrorMessage(
+            payload.error,
+            payload.message || `请求失败（${response.status}）`
+          )
+        );
+        error.status = response.status;
+        error.code = payload.error || "REQUEST_FAILED";
+        throw error;
+      }
+      return payload;
+    }
+
+    function showAuthenticated(session) {
+      state.session = session;
+      elements.authView.classList.add("hidden");
+      elements.appView.classList.remove("hidden");
+      elements.logoutButton.classList.remove("hidden");
+      elements.sessionDot.classList.add("online");
+      elements.sessionLabel.textContent = `已验证 · ${formatDate(session.expires_at)} 到期`;
+    }
+
+    function showUnauthenticated() {
+      state.session = null;
+      state.summary = null;
+      elements.authView.classList.remove("hidden");
+      elements.appView.classList.add("hidden");
+      elements.logoutButton.classList.add("hidden");
+      elements.sessionDot.classList.remove("online");
+      elements.sessionLabel.textContent = "等待本机验证";
+    }
+
+    async function checkSession() {
+      try {
+        const session = await api("/api/session");
+        showAuthenticated(session);
+        await loadSummary();
+      } catch (_error) {
+        showUnauthenticated();
+      }
+    }
+
+    async function login() {
+      if (state.busy) return;
+      state.busy = true;
+      elements.loginButton.disabled = true;
+      elements.loginButton.textContent = "等待本机验证…";
+      setMessage(elements.loginMessage, "请在系统弹窗中确认。");
+      try {
+        const session = await api("/api/session/login", {
+          method: "POST",
+          body: {}
+        });
+        showAuthenticated(session);
+        setMessage(elements.loginMessage, "");
+        await loadSummary();
+      } catch (error) {
+        setMessage(elements.loginMessage, error.message, "error");
+        showUnauthenticated();
+      } finally {
+        state.busy = false;
+        elements.loginButton.disabled = false;
+        elements.loginButton.textContent = "使用 Touch ID 或 Mac 密码继续";
+      }
+    }
+
+    async function logout() {
+      if (state.busy) return;
+      state.busy = true;
+      elements.logoutButton.disabled = true;
+      try {
+        await api("/api/session/logout", {
+          method: "POST",
+          body: {}
+        });
+        showUnauthenticated();
+        showToast("已退出本机控制台");
+      } catch (error) {
+        showToast(error.message, true);
+      } finally {
+        state.busy = false;
+        elements.logoutButton.disabled = false;
+      }
+    }
+
+    async function loadSummary() {
+      try {
+        const summary = await api("/api/summary");
+        state.summary = summary;
+        renderSummary(summary);
+      } catch (error) {
+        if (error.status === 401) {
+          showUnauthenticated();
+          return;
+        }
+        showToast(error.message, true);
+      }
+    }
+
+    function providerUsage(item) {
+      const metadata = item.provider_metadata || {};
+      const bits = [];
+      if (metadata.limit !== null && metadata.limit !== undefined) {
+        bits.push(`限额 ${metadata.limit} USD`);
+      }
+      if (
+        metadata.limit_remaining !== null &&
+        metadata.limit_remaining !== undefined
+      ) {
+        bits.push(`剩余 ${metadata.limit_remaining} USD`);
+      }
+      if (metadata.usage !== null && metadata.usage !== undefined) {
+        bits.push(`已用 ${metadata.usage} USD`);
+      }
+      if (metadata.expires_at) {
+        bits.push(`到期 ${formatDate(metadata.expires_at)}`);
+      }
+      return bits.length ? `登记时：${bits.join(" · ")}` : "";
+    }
+
+    function dueMarkup(item) {
+      if (item.due_state === "overdue") {
+        return `<span class="status bad">已经到期</span>`;
+      }
+      if (item.due_state === "due") {
+        return `<span class="status warn">7 天内到期</span>`;
+      }
+      if (item.due_state === "current") {
+        return `<span class="status ok">${escapeHtml(formatDate(item.next_due))} 到期</span>`;
+      }
+      return `<span class="status">未设置到期日</span>`;
+    }
+
+    function handoffStatusLabel(status) {
+      return {
+        active: "有效",
+        expired: "已过期",
+        revoked: "已撤销"
+      }[status] || status;
+    }
+
+    function auditActionLabel(action) {
+      return {
+        "auth.login": "本机验证",
+        "auth.logout": "退出页面",
+        "key.import": "添加 Key",
+        "key.standby.stage": "保存备用 Key",
+        "key.standby.activate": "切换备用 Key",
+        "access.handoff.issue": "生成交接码",
+        "access.handoff.revoke": "撤销交接码",
+        "rotation.plan": "创建轮换计划",
+        "rotation.apply": "轮换 Key",
+        "rotation.cleanup": "清理旧 Key"
+      }[action] || action;
+    }
+
+    function resultLabel(result) {
+      return result === "success" ? "成功" : result === "failure" ? "失败" : result;
+    }
+
+    function operatorErrorMessage(code, fallback) {
+      return {
+        AUTH_REQUIRED: "请先重新进行本机验证",
+        HUMAN_SESSION_REQUIRED: "请先重新进行本机验证",
+        HUMAN_SESSION_INVALID: "本机验证已失效，请重新登录",
+        HUMAN_SESSION_EXPIRED: "本机验证已过期，请重新登录",
+        HUMAN_SESSION_REVOKED: "本机验证已退出，请重新登录",
+        OPERATOR_AUTH_FAILED: "本机验证没有通过",
+        OPERATOR_INPUT_INVALID: "填写内容不完整或格式不正确",
+        OPERATOR_REQUEST_TOO_LARGE: "提交内容过大",
+        OPERATOR_KEY_CONFLICT: "这个 Key 名称已经存在",
+        OPERATOR_KEY_VALIDATION_FAILED: "这个 Key 没有通过平台验证",
+        OPERATOR_ROTATION_UNAVAILABLE: "这个 Key 暂时不能自动轮换",
+        HANDOFF_DESCRIPTION_INVALID: "交接说明过长，或包含了像 Key 的内容",
+        HANDOFF_CODE_TTL_INVALID: "交接码有效时间不正确",
+        STALE_PLAN: "轮换计划已变化，请重新生成",
+        IDEMPOTENCY_CONFLICT: "这次轮换请求与之前冲突，请刷新后重试",
+        ROTATION_FAILED: "轮换没有完成，旧 Key 仍会保留",
+        ROTATION_VERIFY_FAILED: "新 Key 没有通过验证，旧 Key 仍会保留",
+        BACKEND_UNAVAILABLE: "Provider 自动轮换暂时不可用",
+        BACKEND_FAILED: "Provider 没有完成请求，请稍后检查"
+      }[code] || fallback || "请求没有完成";
+    }
+
+    function statusMarkup(item) {
+      const available = item.available && item.secret_present;
+      const availability = available
+        ? `<span class="status ok">${labels.available}</span>`
+        : `<span class="status bad">${labels.unavailable}</span>`;
+      const verification = item.verified_at
+        ? `<span class="status ok">${labels.verified}</span>`
+        : `<span class="status">未验证</span>`;
+      return `${availability} ${verification}`;
+    }
+
+    function rotationMarkup(item) {
+      if (item.rotation_ready) {
+        return `<span class="status ok">${labels.ready}</span>`;
+      }
+      const reason = item.rotation_reason;
+      let text = labels.manual;
+      if (reason === "provider-resource-unlinked") text = "等待关联管理端";
+      if (reason === "secret-missing") text = "钥匙串缺值";
+      if (reason === "management-key-missing") text = "缺少管理 Key";
+      if (reason === "provider-not-supported") text = "暂不支持自动轮换";
+      return `<span class="status warn">${escapeHtml(text)}</span>`;
+    }
+
+    function rotationActionLabel(item) {
+      if (item.rotation_ready) return "自动轮换";
+      if (item.rotation_reason === "provider-resource-unlinked") {
+        return "等待关联管理端";
+      }
+      if (item.rotation_reason === "secret-missing") {
+        return "缺少 Key 值";
+      }
+      if (item.rotation_reason === "management-key-missing") {
+        return "等待管理 Key";
+      }
+      return "自动轮换不可用";
+    }
+
+    function renderSummary(summary) {
+      elements.countTotal.textContent = summary.counts.total;
+      elements.countAvailable.textContent = summary.counts.available;
+      elements.countReady.textContent = summary.counts.rotation_ready;
+      elements.countDue.textContent = summary.counts.due || 0;
+      elements.managementNotice.classList.toggle(
+        "hidden",
+        summary.openrouter_management_key_present
+      );
+      elements.databasePath.textContent = summary.database_path || "";
+
+      if (!summary.keys.length) {
+        elements.keyRows.innerHTML = "";
+        elements.keysEmpty.classList.remove("hidden");
+      } else {
+        elements.keysEmpty.classList.add("hidden");
+        elements.keyRows.innerHTML = summary.keys.map(item => {
+          const bindings = (item.bindings || [])
+            .map(binding => binding.env_var)
+            .filter(Boolean);
+          const usage = providerUsage(item);
+          const activeState = item.active_version_state || "未知";
+          const canPlan = Boolean(item.rotation_ready);
+          const standby = item.standby;
+          return `
+            <tr>
+              <td data-label="Key">
+                <div class="cell-stack">
+                  <span class="key-primary">${escapeHtml(item.key_name)}</span>
+                  <span class="muted small">${escapeHtml(item.provider)}</span>
+                  ${bindings.length
+                    ? `<span class="muted small mono">${escapeHtml(bindings.join(", "))}</span>`
+                    : ""}
+                </div>
+              </td>
+              <td data-label="版本与状态">
+                <div class="cell-stack">
+                  <span>v${escapeHtml(safeText(item.active_version))} · ${escapeHtml(activeState)}</span>
+                  ${statusMarkup(item)}
+                  ${dueMarkup(item)}
+                  <span class="muted small">最近轮换：${escapeHtml(formatDate(item.rotated_at))}</span>
+                </div>
+              </td>
+              <td data-label="轮换">
+                <div class="cell-stack">
+                  ${rotationMarkup(item)}
+                  ${usage ? `<span class="muted small">${escapeHtml(usage)}</span>` : ""}
+                  <span class="muted small">
+                    ${item.provider_resource_linked ? labels.linked : labels.unlinked}
+                  </span>
+                  ${standby
+                    ? `<span class="status ok">备用 v${escapeHtml(standby.version)} 已保存</span>
+                       ${standby.note
+                         ? `<span class="muted small handoff-note">${escapeHtml(standby.note)}</span>`
+                         : ""}`
+                    : ""}
+                </div>
+              </td>
+              <td data-label="操作">
+                <div class="action-stack">
+                  <button class="button ghost" type="button"
+                    data-plan-id="${escapeHtml(item.key_id)}"
+                    ${canPlan ? "" : "disabled"}>
+                    ${rotationActionLabel(item)}
+                  </button>
+                  <button class="button ghost" type="button"
+                    data-standby-id="${escapeHtml(item.key_id)}">
+                    ${standby ? "使用备用 Key" : "放入备用 Key"}
+                  </button>
+                  <button class="button ghost" type="button"
+                    data-handoff-id="${escapeHtml(item.key_id)}">
+                    申请交接码
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const handoffCodes = summary.handoff_codes || [];
+      if (!handoffCodes.length) {
+        elements.handoffRows.innerHTML = "";
+        elements.handoffEmpty.classList.remove("hidden");
+      } else {
+        elements.handoffEmpty.classList.add("hidden");
+        elements.handoffRows.innerHTML = handoffCodes.map(record => {
+          const key = record.bound_key || {};
+          const status = record.status || "unknown";
+          const statusClass = status === "active"
+            ? "ok"
+            : status === "revoked"
+              ? "bad"
+              : "warn";
+          const shortCodeId = String(record.code_id || "").slice(-8);
+          return `
+            <tr>
+              <td data-label="说明与 Key">
+                <div class="cell-stack">
+                  <span class="handoff-note">${escapeHtml(record.description || "未填写说明")}</span>
+                  <span class="muted small">${escapeHtml(key.key_name || key.key_id || "未知 Key")}</span>
+                  <span class="muted small mono">编号 ${escapeHtml(shortCodeId)}</span>
+                </div>
+              </td>
+              <td data-label="状态">
+                <div class="cell-stack">
+                  <span class="status ${statusClass}">${escapeHtml(handoffStatusLabel(status))}</span>
+                  <span class="muted small">
+                    ${record.last_used_at
+                      ? `最近使用 ${escapeHtml(formatDate(record.last_used_at))}`
+                      : "尚未使用"}
+                  </span>
+                </div>
+              </td>
+              <td data-label="到期时间">${escapeHtml(formatDate(record.expires_at))}</td>
+              <td data-label="操作">
+                <button class="button ghost" type="button"
+                  data-revoke-code="${escapeHtml(record.code_id)}"
+                  ${status === "active" ? "" : "disabled"}>
+                  撤销
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      elements.auditList.innerHTML = (summary.audit || []).map(event => `
+        <li class="audit-item">
+          <div>
+            <div class="audit-action">${escapeHtml(auditActionLabel(event.action))}</div>
+            <div class="muted small">
+              ${escapeHtml(resultLabel(event.result))}
+              ${event.reason_code ? ` · ${escapeHtml(event.reason_code)}` : ""}
+            </div>
+          </div>
+          <div class="audit-meta">${escapeHtml(formatDate(event.occurred_at))}</div>
+        </li>
+      `).join("");
+      elements.auditEmpty.classList.toggle(
+        "hidden",
+        Boolean(summary.audit && summary.audit.length)
+      );
+
+      elements.keyRows
+        .querySelectorAll("button[data-plan-id]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            requestRotationPlan(button.dataset.planId);
+          });
+        });
+      elements.keyRows
+        .querySelectorAll("button[data-standby-id]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            const item = state.summary.keys.find(
+              candidate => candidate.key_id === button.dataset.standbyId
+            );
+            if (!item) return;
+            if (item.standby) openActivateDialog(item);
+            else openStandbyDialog(item);
+          });
+        });
+      elements.keyRows
+        .querySelectorAll("button[data-handoff-id]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            const item = state.summary.keys.find(
+              candidate => candidate.key_id === button.dataset.handoffId
+            );
+            if (item) openHandoffDialog(item);
+          });
+        });
+      elements.handoffRows
+        .querySelectorAll("button[data-revoke-code]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            revokeHandoff(button.dataset.revokeCode);
+          });
+        });
+    }
+
+    async function addKey(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const provider = elements.providerId.value;
+      const keyName = elements.keyName.value.trim();
+      const envVar = elements.envVar.value.trim();
+      const dueDays = elements.dueDays.value;
+      const secret = elements.secretValue.value;
+      elements.secretValue.value = "";
+      if (!secret) {
+        setMessage(elements.addMessage, "请填写 Key 内容。", "error");
+        return;
+      }
+      state.busy = true;
+      elements.addButton.disabled = true;
+      elements.addButton.textContent = "正在保存…";
+      setMessage(elements.addMessage, "正在验证并写入本机钥匙串。");
+      try {
+        const result = await api("/api/keys", {
+          method: "POST",
+          body: {
+            provider_id: provider,
+            key_name: keyName,
+            secret_value: secret,
+            env_var: envVar || null,
+            due_in_days: dueDays
+          }
+        });
+        setMessage(
+          elements.addMessage,
+          result.key.provider_resource_linked
+            ? "Key 已保存并关联管理端。"
+            : "Key 已保存；页面没有显示或返回 Key 内容。",
+          "success"
+        );
+        elements.keyName.value = "";
+        elements.envVar.value = "";
+        elements.dueDays.value = "30";
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) {
+          showUnauthenticated();
+        }
+        setMessage(elements.addMessage, error.message, "error");
+      } finally {
+        state.busy = false;
+        elements.addButton.disabled = false;
+        elements.addButton.textContent = "保存到本机";
+        elements.secretValue.value = "";
+      }
+    }
+
+    function openStandbyDialog(item) {
+      state.standbyKey = item;
+      elements.standbyTitle.textContent = `为 ${item.key_name} 放入备用 Key`;
+      elements.standbySecret.value = "";
+      elements.standbyNote.value = "";
+      elements.standbySubmit.disabled = false;
+      elements.standbySubmit.textContent = "保存备用 Key";
+      setMessage(elements.standbyMessage, "");
+      elements.standbyDialog.showModal();
+      elements.standbySecret.focus();
+    }
+
+    async function stageStandby(event) {
+      event.preventDefault();
+      if (state.busy || !state.standbyKey) return;
+      const secret = elements.standbySecret.value;
+      const note = elements.standbyNote.value.trim();
+      elements.standbySecret.value = "";
+      if (!secret) {
+        setMessage(elements.standbyMessage, "请填入备用 Key。", "error");
+        return;
+      }
+      state.busy = true;
+      elements.standbySubmit.disabled = true;
+      elements.standbySubmit.textContent = "正在保存…";
+      setMessage(elements.standbyMessage, "正在写入本机钥匙串。");
+      try {
+        const result = await api("/api/standby/stage", {
+          method: "POST",
+          body: {
+            selector: state.standbyKey.key_id,
+            secret_value: secret,
+            note
+          }
+        });
+        showToast(`备用 v${result.standby.version} 已保存`);
+        elements.standbyDialog.close();
+        state.standbyKey = null;
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) {
+          elements.standbyDialog.close();
+          showUnauthenticated();
+        } else {
+          setMessage(elements.standbyMessage, error.message, "error");
+        }
+      } finally {
+        elements.standbySecret.value = "";
+        state.busy = false;
+        elements.standbySubmit.disabled = false;
+        elements.standbySubmit.textContent = "保存备用 Key";
+      }
+    }
+
+    function openActivateDialog(item) {
+      state.standbyKey = item;
+      const standby = item.standby;
+      elements.activateTitle.textContent = `切换到备用 v${standby.version}`;
+      elements.activateCopy.textContent =
+        "切换完成后，本机后续访问会使用备用 Key。旧 Key 仍需到 Provider 平台删除。";
+      elements.activateNote.textContent = standby.note || "未填写备用说明";
+      elements.activateSubmit.disabled = false;
+      setMessage(elements.activateMessage, "");
+      elements.activateDialog.showModal();
+    }
+
+    async function activateStandby() {
+      if (state.busy || !state.standbyKey) return;
+      state.busy = true;
+      elements.activateSubmit.disabled = true;
+      elements.activateSubmit.textContent = "正在切换…";
+      setMessage(elements.activateMessage, "正在切换本机 active version。");
+      try {
+        const result = await api("/api/standby/activate", {
+          method: "POST",
+          body: { selector: state.standbyKey.key_id }
+        });
+        showToast(
+          `已切换到 v${result.rotation.active_version}；请到平台删除旧 Key`
+        );
+        elements.activateDialog.close();
+        state.standbyKey = null;
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) {
+          elements.activateDialog.close();
+          showUnauthenticated();
+        } else {
+          setMessage(elements.activateMessage, error.message, "error");
+        }
+      } finally {
+        state.busy = false;
+        elements.activateSubmit.disabled = false;
+        elements.activateSubmit.textContent = "确认切换";
+      }
+    }
+
+    function openHandoffDialog(item, keyId = null) {
+      state.handoffKeyId = keyId || item.key_id;
+      const keys = state.summary ? state.summary.keys : [];
+      elements.handoffKey.innerHTML = keys.map(key => `
+        <option value="${escapeHtml(key.key_id)}"
+          ${key.key_id === state.handoffKeyId ? "selected" : ""}>
+          ${escapeHtml(key.key_name)} · ${escapeHtml(key.provider)}
+        </option>
+      `).join("");
+      elements.handoffDialogTitle.textContent =
+        item ? `为 ${item.key_name} 申请交接码` : "申请交接码";
+      elements.handoffDescription.value = "";
+      elements.handoffTtl.value = "8h";
+      elements.handoffSubmit.disabled = false;
+      elements.handoffSubmit.textContent = "生成交接码";
+      setMessage(elements.handoffMessage, "");
+      elements.handoffDialog.showModal();
+      elements.handoffDescription.focus();
+    }
+
+    async function issueHandoff(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const description = elements.handoffDescription.value.trim();
+      if (!description) {
+        setMessage(elements.handoffMessage, "请填写交接说明。", "error");
+        return;
+      }
+      state.busy = true;
+      elements.handoffSubmit.disabled = true;
+      elements.handoffSubmit.textContent = "正在生成…";
+      setMessage(elements.handoffMessage, "正在创建只绑定一个 Key 的交接码。");
+      try {
+        const result = await api("/api/handoffs", {
+          method: "POST",
+          body: {
+            selector: elements.handoffKey.value,
+            description,
+            ttl: elements.handoffTtl.value
+          }
+        });
+        state.issuedCode = result.code;
+        elements.handoffDialog.close();
+        elements.handoffDescription.value = "";
+        elements.codeDescription.textContent = description;
+        elements.codeValue.value = result.code;
+        elements.codeDialog.showModal();
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) {
+          elements.handoffDialog.close();
+          showUnauthenticated();
+        } else {
+          setMessage(elements.handoffMessage, error.message, "error");
+        }
+      } finally {
+        state.busy = false;
+        elements.handoffSubmit.disabled = false;
+        elements.handoffSubmit.textContent = "生成交接码";
+      }
+    }
+
+    async function copyHandoffCode() {
+      if (!state.issuedCode) return;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(state.issuedCode);
+        } else {
+          const helper = document.createElement("textarea");
+          helper.value = state.issuedCode;
+          helper.style.position = "fixed";
+          helper.style.opacity = "0";
+          document.body.appendChild(helper);
+          helper.select();
+          const copied = document.execCommand("copy");
+          helper.remove();
+          if (!copied) throw new Error("浏览器拒绝复制");
+        }
+        showToast("交接码已复制；只通过安全渠道发送");
+      } catch (error) {
+        showToast(error.message, true);
+      }
+    }
+
+    function closeCodeDialog() {
+      elements.codeValue.value = "";
+      elements.codeDescription.textContent = "";
+      state.issuedCode = null;
+      elements.codeDialog.close();
+    }
+
+    async function revokeHandoff(codeId) {
+      if (!codeId || state.busy) return;
+      if (!window.confirm("撤销后，这个交接码会立即失效。继续吗？")) return;
+      state.busy = true;
+      try {
+        await api("/api/handoffs/revoke", {
+          method: "POST",
+          body: { code_id: codeId }
+        });
+        showToast("交接码已撤销");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else showToast(error.message, true);
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    async function requestRotationPlan(keyId) {
+      if (state.busy || !state.summary) return;
+      const key = state.summary.keys.find(item => item.key_id === keyId);
+      if (!key) return;
+      state.busy = true;
+      state.rotation = null;
+      elements.rotationTitle.textContent = `轮换 ${key.key_name}`;
+      elements.rotationCopy.textContent =
+        "正在读取非敏感计划。确认后才会创建和切换新 Key。";
+      elements.rotationSummary.innerHTML = "";
+      elements.rotationSteps.innerHTML = "";
+      elements.rotationDigest.textContent = "";
+      elements.rotationApply.disabled = true;
+      setMessage(elements.rotationMessage, "正在准备轮换计划…");
+      elements.rotationDialog.showModal();
+      try {
+        const result = await api("/api/rotation/plan", {
+          method: "POST",
+          body: { selector: keyId }
+        });
+        state.rotation = { keyId, ...result.plan };
+        renderRotationPlan(result.plan);
+      } catch (error) {
+        setMessage(elements.rotationMessage, error.message, "error");
+        if (error.status === 401) {
+          elements.rotationDialog.close();
+          showUnauthenticated();
+        }
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    function renderRotationPlan(plan) {
+      elements.rotationCopy.textContent =
+        "开始后会创建替代 Key、验证可用性、保存到本机，然后删除旧 Key。";
+      const backend = plan.backend || {};
+      elements.rotationSummary.innerHTML = `
+        <div class="cell-stack">
+          <span><strong>${escapeHtml(plan.key_name)}</strong></span>
+          <span class="muted small">
+            ${escapeHtml(backend.name || "openrouter")} ·
+            ${escapeHtml(plan.mode || "automatic")} ·
+            到期 ${escapeHtml(formatDate(plan.expires_at))}
+          </span>
+        </div>
+      `;
+      elements.rotationSteps.innerHTML = (plan.steps || []).map(step => `
+        <li>${escapeHtml(step.description || step.operation || "")}</li>
+      `).join("");
+      elements.rotationDigest.textContent = plan.plan_digest || "";
+      setMessage(
+        elements.rotationMessage,
+        "计划有效期 15 分钟。未点击确认前不会改变 Provider Key。"
+      );
+      elements.rotationApply.disabled = false;
+    }
+
+    async function applyRotation() {
+      if (state.busy || !state.rotation) return;
+      state.busy = true;
+      elements.rotationApply.disabled = true;
+      elements.rotationApply.textContent = "正在轮换…";
+      setMessage(
+        elements.rotationMessage,
+        "正在创建、验证和切换 Key。请保持页面打开。"
+      );
+      const idempotencyId = `operator-${crypto.randomUUID()}`;
+      try {
+        const result = await api("/api/rotation/apply", {
+          method: "POST",
+          body: {
+            selector: state.rotation.keyId,
+            plan_digest: state.rotation.plan_digest,
+            idempotency_id: idempotencyId
+          }
+        });
+        const rotation = result.rotation || {};
+        setMessage(
+          elements.rotationMessage,
+          rotation.cleanup_state === "revoked"
+            ? "轮换完成，旧 Key 已删除。"
+            : "轮换完成，但旧 Key 的清理仍需检查。",
+          rotation.cleanup_state === "revoked" ? "success" : "error"
+        );
+        showToast("Key 轮换完成");
+        await loadSummary();
+      } catch (error) {
+        setMessage(elements.rotationMessage, error.message, "error");
+        if (error.status === 401) {
+          elements.rotationDialog.close();
+          showUnauthenticated();
+        }
+      } finally {
+        state.busy = false;
+        elements.rotationApply.textContent = "确认执行轮换";
+        elements.rotationApply.disabled = false;
+      }
+    }
+
+    function closeRotationDialog() {
+      if (state.busy) return;
+      elements.rotationDialog.close();
+      state.rotation = null;
+    }
+
+    elements.loginButton.addEventListener("click", login);
+    elements.logoutButton.addEventListener("click", logout);
+    elements.refreshButton.addEventListener("click", loadSummary);
+    elements.addForm.addEventListener("submit", addKey);
+    elements.providerId.addEventListener("change", () => {
+      const openrouter = elements.providerId.value === "openrouter";
+      elements.providerHint.textContent = openrouter
+        ? "保存前会用一次免费请求验证这个 OpenRouter Key。"
+        : "当前可以保存非敏感元数据和 Key 内容，但暂不支持自动轮换。";
+    });
+    elements.rotationApply.addEventListener("click", applyRotation);
+    elements.rotationCancel.addEventListener("click", closeRotationDialog);
+    elements.rotationClose.addEventListener("click", closeRotationDialog);
+    elements.rotationDialog.addEventListener("cancel", event => {
+      if (state.busy) {
+        event.preventDefault();
+      } else {
+        state.rotation = null;
+      }
+    });
+    elements.standbyForm.addEventListener("submit", stageStandby);
+    elements.standbyCancel.addEventListener("click", () => {
+      if (!state.busy) {
+        elements.standbySecret.value = "";
+        state.standbyKey = null;
+        elements.standbyDialog.close();
+      }
+    });
+    elements.standbyClose.addEventListener("click", () => {
+      if (!state.busy) {
+        elements.standbySecret.value = "";
+        state.standbyKey = null;
+        elements.standbyDialog.close();
+      }
+    });
+    elements.standbyDialog.addEventListener("cancel", event => {
+      if (state.busy) event.preventDefault();
+      else {
+        elements.standbySecret.value = "";
+        state.standbyKey = null;
+      }
+    });
+    elements.activateSubmit.addEventListener("click", activateStandby);
+    elements.activateCancel.addEventListener("click", () => {
+      if (!state.busy) {
+        state.standbyKey = null;
+        elements.activateDialog.close();
+      }
+    });
+    elements.activateClose.addEventListener("click", () => {
+      if (!state.busy) {
+        state.standbyKey = null;
+        elements.activateDialog.close();
+      }
+    });
+    elements.activateDialog.addEventListener("cancel", event => {
+      if (state.busy) event.preventDefault();
+      else state.standbyKey = null;
+    });
+    elements.handoffForm.addEventListener("submit", issueHandoff);
+    elements.handoffCancel.addEventListener("click", () => {
+      if (!state.busy) elements.handoffDialog.close();
+    });
+    elements.handoffClose.addEventListener("click", () => {
+      if (!state.busy) elements.handoffDialog.close();
+    });
+    elements.handoffDialog.addEventListener("cancel", event => {
+      if (state.busy) event.preventDefault();
+    });
+    elements.codeCopy.addEventListener("click", copyHandoffCode);
+    elements.codeDone.addEventListener("click", closeCodeDialog);
+    elements.codeClose.addEventListener("click", closeCodeDialog);
+    elements.codeDialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      closeCodeDialog();
+    });
+
+    checkSession();
+  </script>
+</body>
+</html>

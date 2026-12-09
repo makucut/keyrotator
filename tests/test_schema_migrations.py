@@ -13,7 +13,7 @@ from unittest.mock import patch
 from keyrotator.auth.session import HUMAN_SESSION_TOKEN_ENV, SessionManager
 from keyrotator.errors import MigrationChecksumError, MigrationInputError
 from keyrotator.state.db import database_connection, table_names
-from keyrotator.state.migrate import MigrationService
+from keyrotator.state.migrate import MigrationService, initialize_database
 from keyrotator.state.schema import (
     CURRENT_SCHEMA_VERSION,
     MIGRATIONS,
@@ -107,6 +107,71 @@ class SchemaMigrationTests(unittest.TestCase):
         )
         self.assertEqual(counts["legacy_grants"], 0)
         self.assertIsNone(second.backup_path)
+
+    def test_v2_handoff_codes_gain_empty_operator_descriptions(self) -> None:
+        initialize_database(self.database)
+        with database_connection(self.database) as connection:
+            connection.execute(
+                """
+                INSERT INTO keys (
+                    key_id, key_name, provider_id, enabled, lifecycle_state,
+                    active_version, storage_service, created_at, rotated_at,
+                    next_due, rotation_capability, metadata_json
+                )
+                VALUES (
+                    'key-v2', 'legacy', 'openrouter', 1, 'active', 1,
+                    NULL, '2026-12-09T00:00:00Z', NULL, NULL, 'automatic',
+                    '{"label":"legacy"}'
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO handoff_codes (
+                    code_id, code_hash, key_id, issuer_type, issuer_id,
+                    created_at, expires_at, revoked_at, last_used_at
+                )
+                VALUES (
+                    'code-v2', 'hash-v2', 'key-v2', 'human', 'local-user',
+                    '2026-12-09T00:00:00Z', '2026-12-09T08:00:00Z',
+                    NULL, NULL
+                )
+                """
+            )
+            connection.execute("DROP TABLE handoff_code_descriptions")
+            connection.execute(
+                "DELETE FROM schema_migrations WHERE version = 3"
+            )
+            connection.execute("PRAGMA user_version = 2")
+            connection.commit()
+
+        initialize_database(self.database)
+
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(handoff_code_descriptions)"
+                )
+            }
+            description = connection.execute(
+                """
+                SELECT COALESCE(d.description, '') AS description
+                FROM handoff_codes AS h
+                LEFT JOIN handoff_code_descriptions AS d
+                    ON d.code_id = h.code_id
+                WHERE h.code_id = 'code-v2'
+                """
+            ).fetchone()["description"]
+            user_version = connection.execute(
+                "PRAGMA user_version"
+            ).fetchone()[0]
+        self.assertEqual(columns, {"code_id", "description"})
+        self.assertEqual(description, "")
+        self.assertEqual(user_version, CURRENT_SCHEMA_VERSION)
 
     def test_inspect_and_apply_dry_run_do_not_write(self) -> None:
         service = self.service()

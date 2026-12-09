@@ -12,6 +12,7 @@ not enumerate secret values or consumer deployment targets.
 | SQLite schema and migrations | keyrotator | Local metadata and access state |
 | Agent credential records | keyrotator | Salt and verifier metadata only |
 | Handoff code records | keyrotator | Hash and one-key binding metadata |
+| Handoff descriptions | keyrotator | Optional non-secret recipient guidance, separate from code hashes |
 | Audit events | keyrotator | Metadata-only, append-only |
 | Rotation plan/apply records | keyrotator | Synthetic test backend plus OpenRouter adapter in the 0.3.0 source candidate |
 | `makucut-keys` console entry | makucut-keys | Independent package |
@@ -23,6 +24,7 @@ The package includes:
 
 - `keyrotator/resources/schema.json`
 - `keyrotator/resources/skills/keyrotator-secrets/SKILL.md`
+- `keyrotator/resources/operator/index.html`
 
 Generated `__pycache__`, `.pyc`, build directories, local state, logs, and
 local configuration are not product resources and must not be shipped.

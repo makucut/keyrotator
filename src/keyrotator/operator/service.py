@@ -1,0 +1,1396 @@
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+import secrets
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+from keyrotator.access.authorizer import AuthorizationIdentity, Authorizer
+from keyrotator.access.handoff import HandoffService, parse_handoff_ttl
+from keyrotator.access.resolver import KeyResolver
+from keyrotator.access.secret_store import (
+    MacOSKeychainSecretStore,
+    SecretWrite,
+    keychain_secret_service,
+)
+from keyrotator.auth.human import (
+    HumanAuthenticationResult,
+    MacLocalAuthenticationAuthenticator,
+)
+from keyrotator.auth.session import HumanSession, SessionManager
+from keyrotator.errors import (
+    AuthorizationRequiredError,
+    HandoffDescriptionInvalidError,
+    KeyNotAvailableError,
+    KeyrotatorError,
+)
+from keyrotator.keychain import KeychainClient
+from keyrotator.providers.models import SecretMaterial
+from keyrotator.providers.openrouter import (
+    OPENROUTER_MANAGEMENT_KEY_ENV,
+    OpenRouterCredentialInspection,
+    OpenRouterRotationAdapter,
+    ProviderCredentialInvalidError,
+)
+from keyrotator.rotation.service import RotationService
+from keyrotator.state.audit import AuditService, append_event
+from keyrotator.state.db import database_connection
+from keyrotator.state.handoff import HandoffCodeRepository
+from keyrotator.state.migrate import default_database_path, initialize_database
+from keyrotator.state.schema import metadata_json
+
+
+_KEY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_ENV_VAR = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
+_CREDENTIAL_LIKE_TEXT = re.compile(
+    r"(?:"
+    r"\bkrh1\.[A-Za-z0-9._-]{16,}"
+    r"|\bsk-[A-Za-z0-9_-]{12,}"
+    r"|\bgh[pousr]_[A-Za-z0-9]{20,}"
+    r"|\bxox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|\bAIza[A-Za-z0-9_-]{20,}"
+    r")"
+)
+
+
+class OperatorInputInvalidError(KeyrotatorError):
+    code = "OPERATOR_INPUT_INVALID"
+
+
+class OperatorRequestTooLargeError(OperatorInputInvalidError):
+    code = "OPERATOR_REQUEST_TOO_LARGE"
+
+
+class OperatorAuthenticationFailedError(KeyrotatorError):
+    code = "OPERATOR_AUTH_FAILED"
+
+
+class OperatorKeyConflictError(KeyrotatorError):
+    code = "OPERATOR_KEY_CONFLICT"
+
+
+class OperatorKeyValidationError(KeyrotatorError):
+    code = "OPERATOR_KEY_VALIDATION_FAILED"
+
+
+class OperatorRotationUnavailableError(KeyrotatorError):
+    code = "OPERATOR_ROTATION_UNAVAILABLE"
+
+
+class HumanAuthProtocol(Protocol):
+    def authenticate(self, reason: str) -> HumanAuthenticationResult:
+        """Authenticate the local human."""
+
+
+class RotationProtocol(Protocol):
+    def plan(
+        self,
+        identity: AuthorizationIdentity,
+        *,
+        selector: str,
+        backend_name: str,
+    ) -> dict[str, object]:
+        """Create one rotation plan."""
+
+    def apply(
+        self,
+        identity: AuthorizationIdentity,
+        *,
+        selector: str,
+        backend_name: str,
+        plan_digest: str,
+        idempotency_id: str,
+    ) -> dict[str, object]:
+        """Apply one rotation plan."""
+
+
+class HandoffProtocol(Protocol):
+    def issue(
+        self,
+        identity: AuthorizationIdentity,
+        *,
+        selector: str,
+        code_sink: Callable[[str], None],
+        ttl_seconds: int,
+        description: str,
+    ) -> Any:
+        """Issue one metadata-recorded handoff capability."""
+
+    def revoke(
+        self,
+        identity: AuthorizationIdentity,
+        *,
+        code_id: str,
+    ) -> Any:
+        """Revoke one handoff capability."""
+
+
+class SecretPresenceProtocol(Protocol):
+    def exists(self, service: str) -> bool:
+        """Return whether a versioned Keychain entry exists."""
+
+
+class KeyInspectorProtocol(Protocol):
+    def inspect_credential(
+        self,
+        credential: SecretMaterial,
+    ) -> OpenRouterCredentialInspection:
+        """Validate a Provider key without returning its plaintext."""
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _timestamp(value: datetime) -> str:
+    return _as_utc(value).isoformat().replace("+00:00", "Z")
+
+
+def _parse_timestamp(value: str) -> datetime:
+    return _as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+
+
+def _json_object(value: str | None) -> dict[str, object]:
+    if not value:
+        return {}
+    try:
+        decoded = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    return decoded if isinstance(decoded, dict) else {}
+
+
+class LocalOperatorService:
+    """Metadata inventory, write-only intake, and rotation for the local page."""
+
+    def __init__(
+        self,
+        database_path: Path | None = None,
+        *,
+        session_database_path: Path | None = None,
+        authenticator: HumanAuthProtocol | None = None,
+        session_manager: SessionManager | None = None,
+        secret_store: SecretWrite | None = None,
+        keychain: SecretPresenceProtocol | None = None,
+        key_inspector: KeyInspectorProtocol | None = None,
+        rotation_service: RotationProtocol | None = None,
+        handoff_service: HandoffProtocol | None = None,
+        platform_name: str | None = None,
+        clock: Callable[[], datetime] | None = None,
+        session_ttl_seconds: int = 15 * 60,
+    ) -> None:
+        self.database_path = database_path or default_database_path()
+        self.session_database_path = (
+            session_database_path or self.database_path
+        )
+        self.authenticator = (
+            authenticator or MacLocalAuthenticationAuthenticator()
+        )
+        self.session_manager = session_manager or SessionManager(
+            self.session_database_path,
+            clock=clock,
+        )
+        self.secret_store = (
+            secret_store or MacOSKeychainSecretStore()
+        )
+        self.keychain = keychain or KeychainClient()
+        self.key_inspector = key_inspector or OpenRouterRotationAdapter()
+        self.rotation_service = rotation_service or RotationService(
+            self.database_path,
+            secret_store=self.secret_store,
+            clock=clock,
+        )
+        handoff_authorizer = Authorizer(
+            self.database_path,
+            session_database_path=self.session_database_path,
+        )
+        self.handoff_service = handoff_service or HandoffService(
+            self.database_path,
+            authorizer=handoff_authorizer,
+            clock=clock,
+        )
+        self.platform_name = platform_name or platform.system()
+        self.session_ttl_seconds = session_ttl_seconds
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    def now(self) -> datetime:
+        return _as_utc(self._clock())
+
+    def login(self) -> tuple[str, dict[str, object]]:
+        if self.platform_name != "Darwin":
+            raise OperatorAuthenticationFailedError(
+                "local human authentication is supported only on macOS"
+            )
+        try:
+            authenticated = self.authenticator.authenticate(
+                "Authenticate to open the keyrotator local operator page"
+            )
+        except Exception:
+            self._record_login_failure("HUMAN_AUTH_FAILED")
+            raise OperatorAuthenticationFailedError(
+                "local human authentication failed"
+            ) from None
+        if not authenticated.authenticated:
+            self._record_login_failure(authenticated.reason_code)
+            raise OperatorAuthenticationFailedError(
+                "local human authentication failed"
+            )
+        try:
+            created = self.session_manager.create(
+                ttl_seconds=self.session_ttl_seconds
+            )
+        except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
+            self._record_login_failure("OPERATOR_SESSION_CREATE_FAILED")
+            raise OperatorAuthenticationFailedError(
+                "the local human session could not be created"
+            ) from None
+        return created.token, self._session_payload(created.session)
+
+    def _record_login_failure(self, reason_code: str) -> None:
+        try:
+            self.session_manager.record_login_failure(reason_code)
+        except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
+            pass
+
+    def session(self, token: str | None) -> dict[str, object]:
+        session = self.session_manager.validate(token)
+        return self._session_payload(session)
+
+    def logout(self, token: str | None) -> dict[str, object]:
+        session = self.session_manager.logout(token)
+        return {
+            "authenticated": False,
+            "session_id": session.session_id,
+            "revoked_at": _timestamp(self.now()),
+        }
+
+    def _session_payload(self, session: HumanSession) -> dict[str, object]:
+        now = self.now()
+        return {
+            "authenticated": True,
+            "session_id": session.session_id,
+            "issued_at": _timestamp(session.issued_at),
+            "expires_at": _timestamp(session.expires_at),
+            "remaining_seconds": max(
+                0,
+                int((session.expires_at - now).total_seconds()),
+            ),
+        }
+
+    def _require_session(self, token: str | None) -> HumanSession:
+        try:
+            return self.session_manager.validate(token)
+        except KeyrotatorError as error:
+            raise AuthorizationRequiredError(
+                "open the local page and authenticate first"
+            ) from error
+
+    def _secret_present(
+        self,
+        storage_service: str | None,
+        active_version: int | None,
+    ) -> bool:
+        if not storage_service or active_version is None:
+            return False
+        try:
+            service = keychain_secret_service(
+                storage_service,
+                active_version,
+            )
+            return bool(self.keychain.exists(service))
+        except Exception:
+            return False
+
+    def summary(self, token: str | None) -> dict[str, object]:
+        self._require_session(token)
+        initialize_database(self.database_path)
+        keys = KeyResolver(self.database_path).list_keys()
+        with database_connection(
+            self.database_path,
+            read_only=True,
+        ) as connection:
+            metadata_rows = connection.execute(
+                """
+                SELECT key_id, metadata_json
+                FROM keys
+                """
+            ).fetchall()
+            version_rows = connection.execute(
+                """
+                SELECT key_id, version, provider_resource_id, state,
+                       verified_at, activated_at, retired_at,
+                       rollback_until
+                FROM rotation_versions
+                """
+            ).fetchall()
+            session_row = connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM human_sessions
+                WHERE revoked_at IS NULL AND expires_at > ?
+                """,
+                (self.now().isoformat(),),
+            ).fetchone()
+
+        key_metadata = {
+            str(row["key_id"]): _json_object(str(row["metadata_json"]))
+            for row in metadata_rows
+        }
+        versions = {
+            (str(row["key_id"]), int(row["version"])): row
+            for row in version_rows
+        }
+        standby_by_key: dict[str, sqlite3.Row] = {}
+        for row in version_rows:
+            if str(row["state"]) != "standby":
+                continue
+            key_id = str(row["key_id"])
+            current = standby_by_key.get(key_id)
+            if current is None or int(row["version"]) > int(current["version"]):
+                standby_by_key[key_id] = row
+
+        safe_keys: list[dict[str, object]] = []
+        available_count = 0
+        rotation_ready_count = 0
+        due_count = 0
+        management_key_present = self._management_key_present()
+        for key in keys:
+            version_row = (
+                versions.get((key.key_id, int(key.active_version)))
+                if key.active_version is not None
+                else None
+            )
+            resource_linked = bool(
+                version_row is not None
+                and version_row["provider_resource_id"]
+            )
+            secret_present = self._secret_present(
+                key.storage_service,
+                key.active_version,
+            )
+            backend = (
+                "openrouter"
+                if key.provider_id.casefold() == "openrouter"
+                else None
+            )
+            rotation_ready = bool(
+                key.available
+                and secret_present
+                and resource_linked
+                and backend is not None
+                and management_key_present
+            )
+            if key.available and secret_present:
+                available_count += 1
+            if rotation_ready:
+                rotation_ready_count += 1
+            due_state = self._due_state(key.next_due)
+            if due_state in {"due", "overdue"}:
+                due_count += 1
+            stored_metadata = key_metadata.get(key.key_id, {})
+            operator_metadata = stored_metadata.get("operator")
+            provider_metadata = (
+                operator_metadata.get("provider_metadata")
+                if (
+                    isinstance(operator_metadata, dict)
+                    and isinstance(
+                        operator_metadata.get("provider_metadata"),
+                        dict,
+                    )
+                )
+                else {}
+            )
+            standby_row = standby_by_key.get(key.key_id)
+            standby_note = None
+            standby_staged_at = None
+            if isinstance(operator_metadata, dict):
+                standby_metadata = operator_metadata.get("standby")
+                if isinstance(standby_metadata, dict):
+                    raw_note = standby_metadata.get("note")
+                    raw_staged_at = standby_metadata.get("staged_at")
+                    standby_note = (
+                        raw_note if isinstance(raw_note, str) else None
+                    )
+                    standby_staged_at = (
+                        raw_staged_at
+                        if isinstance(raw_staged_at, str)
+                        else None
+                    )
+            item = key.as_dict()
+            item.update(
+                {
+                    "due_state": due_state,
+                    "secret_present": secret_present,
+                    "provider_resource_linked": resource_linked,
+                    "rotation_backend": backend,
+                    "rotation_ready": rotation_ready,
+                    "rotation_reason": self._rotation_reason(
+                        provider_id=key.provider_id,
+                        secret_present=secret_present,
+                        resource_linked=resource_linked,
+                        management_key_present=management_key_present,
+                    ),
+                    "active_version_state": (
+                        str(version_row["state"])
+                        if version_row is not None
+                        else None
+                    ),
+                    "verified_at": (
+                        str(version_row["verified_at"])
+                        if (
+                            version_row is not None
+                            and version_row["verified_at"] is not None
+                        )
+                        else None
+                    ),
+                    "provider_metadata": provider_metadata,
+                    "standby": (
+                        {
+                            "version": int(standby_row["version"]),
+                            "state": str(standby_row["state"]),
+                            "verified_at": (
+                                str(standby_row["verified_at"])
+                                if standby_row["verified_at"] is not None
+                                else None
+                            ),
+                            "provider_resource_linked": bool(
+                                standby_row["provider_resource_id"]
+                            ),
+                            "note": standby_note,
+                            "staged_at": standby_staged_at,
+                        }
+                        if standby_row is not None
+                        else None
+                    ),
+                }
+            )
+            safe_keys.append(item)
+
+        audit_events = AuditService(
+            self.database_path,
+            clock=self._clock,
+        ).tail(8)
+        handoff_codes: list[dict[str, object]] = []
+        for record in HandoffCodeRepository(self.database_path).list()[:12]:
+            item = record.metadata(now=self.now())
+            item["description"] = record.description
+            handoff_codes.append(item)
+        return {
+            "ok": True,
+            "version": "operator-page.v1",
+            "database_path": str(self.database_path),
+            "openrouter_management_key_present": (
+                management_key_present
+            ),
+            "active_session_count": (
+                int(session_row["count"]) if session_row is not None else 0
+            ),
+            "counts": {
+                "total": len(safe_keys),
+                "available": available_count,
+                "rotation_ready": rotation_ready_count,
+                "due": due_count,
+            },
+            "keys": safe_keys,
+            "handoff_codes": handoff_codes,
+            "audit": audit_events,
+            "secret_values": "never_returned",
+        }
+
+    def _due_state(self, next_due: str | None) -> str:
+        if not next_due:
+            return "unset"
+        try:
+            due_at = _parse_timestamp(next_due)
+        except ValueError:
+            return "unset"
+        now = self.now()
+        if due_at <= now:
+            return "overdue"
+        if due_at <= now + timedelta(days=7):
+            return "due"
+        return "current"
+
+    @staticmethod
+    def _rotation_reason(
+        *,
+        provider_id: str,
+        secret_present: bool,
+        resource_linked: bool,
+        management_key_present: bool,
+    ) -> str:
+        if provider_id.casefold() != "openrouter":
+            return "provider-not-supported"
+        if not secret_present:
+            return "secret-missing"
+        if not resource_linked:
+            return "provider-resource-unlinked"
+        if not management_key_present:
+            return "management-key-missing"
+        return "ready"
+
+    @staticmethod
+    def _management_key_present() -> bool:
+        return bool(
+            os.environ.get(OPENROUTER_MANAGEMENT_KEY_ENV, "").strip()
+        )
+
+    def add_key(
+        self,
+        token: str | None,
+        *,
+        key_name: object,
+        provider_id: object,
+        secret_value: object,
+        env_var: object = None,
+        due_in_days: object = 30,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        clean_name = self._key_name(key_name)
+        clean_provider = self._provider_id(provider_id)
+        secret = self._secret_value(secret_value)
+        clean_env = self._environment_binding(env_var)
+        interval_days = self._due_days(due_in_days)
+        inspection: OpenRouterCredentialInspection | None = None
+        if clean_provider == "openrouter":
+            try:
+                inspection = self.key_inspector.inspect_credential(
+                    SecretMaterial(secret)
+                )
+            except (
+                ProviderCredentialInvalidError,
+                OSError,
+                RuntimeError,
+                ValueError,
+            ):
+                raise OperatorKeyValidationError(
+                    "the OpenRouter key could not be verified"
+                ) from None
+
+        timestamp = _timestamp(self.now())
+        next_due = _timestamp(self.now() + timedelta(days=interval_days))
+        key_id = f"key_{secrets.token_hex(8)}"
+        storage_service = f"keyrotator.keys.{key_id}"
+        provider_metadata = (
+            dict(inspection.metadata) if inspection is not None else {}
+        )
+        operator_metadata: dict[str, object] = {
+            "source": "operator-page",
+            "provider_metadata": provider_metadata,
+            "rotation_interval_days": interval_days,
+        }
+        if inspection is not None and inspection.provider_name:
+            operator_metadata["provider_name"] = inspection.provider_name
+        metadata = {
+            "label": clean_name,
+            "aliases": [],
+            "operator": operator_metadata,
+        }
+        rotation_capability = (
+            "automatic" if clean_provider == "openrouter" else "manual"
+        )
+        provider_resource_id = (
+            inspection.resource_id if inspection is not None else None
+        )
+        verified_at = timestamp if inspection is not None else None
+        secret_write_started = False
+
+        initialize_database(self.database_path)
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    connection.execute(
+                        """
+                        INSERT INTO keys (
+                            key_id, key_name, provider_id, enabled,
+                            lifecycle_state, active_version, storage_service,
+                            created_at, rotated_at, next_due,
+                            rotation_capability, metadata_json
+                        )
+                        VALUES (?, ?, ?, 1, 'active', 1, ?, ?, NULL, ?,
+                                ?, ?)
+                        """,
+                        (
+                            key_id,
+                            clean_name,
+                            clean_provider,
+                            storage_service,
+                            timestamp,
+                            next_due,
+                            rotation_capability,
+                            metadata_json(metadata),
+                        ),
+                    )
+                    if clean_env is not None:
+                        connection.execute(
+                            """
+                            INSERT INTO key_bindings (
+                                binding_id, key_id, binding_type,
+                                target_name, env_var, enabled
+                            )
+                            VALUES (?, ?, 'environment', 'local', ?, 1)
+                            """,
+                            (
+                                f"binding_{secrets.token_hex(8)}",
+                                key_id,
+                                clean_env,
+                            ),
+                        )
+                    connection.execute(
+                        """
+                        INSERT INTO rotation_versions (
+                            key_id, version, provider_resource_id, state,
+                            created_at, verified_at, activated_at,
+                            retired_at, rollback_until
+                        )
+                        VALUES (?, 1, ?, 'active', ?, ?, ?, NULL, NULL)
+                        """,
+                        (
+                            key_id,
+                            provider_resource_id,
+                            timestamp,
+                            verified_at,
+                            timestamp,
+                        ),
+                    )
+                    secret_write_started = True
+                    self.secret_store.write(
+                        storage_service=storage_service,
+                        version=1,
+                        value=secret,
+                    )
+                    append_event(
+                        connection,
+                        occurred_at=timestamp,
+                        actor_type="human",
+                        actor_id="local-user",
+                        action="key.import",
+                        result="success",
+                        key_id=key_id,
+                        metadata={
+                            "provider_id": clean_provider,
+                            "provider_verified": inspection is not None,
+                            "provider_resource_linked": bool(
+                                provider_resource_id
+                            ),
+                            "source": "operator-page",
+                        },
+                    )
+                    connection.commit()
+                except sqlite3.IntegrityError:
+                    connection.rollback()
+                    raise OperatorKeyConflictError(
+                        "a key with this name already exists"
+                    ) from None
+                except Exception:
+                    connection.rollback()
+                    raise
+        except KeyrotatorError:
+            if secret_write_started:
+                self._delete_imported_secret(storage_service)
+            raise
+        except (OSError, sqlite3.Error, RuntimeError, ValueError):
+            if secret_write_started:
+                self._delete_imported_secret(storage_service)
+            raise OperatorInputInvalidError(
+                "the key could not be stored"
+            ) from None
+
+        return {
+            "ok": True,
+            "key": {
+                "key_id": key_id,
+                "key_name": clean_name,
+                "provider": clean_provider,
+                "active_version": 1,
+                "next_due": next_due,
+                "secret_present": True,
+                "provider_resource_linked": bool(provider_resource_id),
+                "rotation_capability": rotation_capability,
+                "rotation_ready": bool(
+                    provider_resource_id
+                    and clean_provider == "openrouter"
+                    and self._management_key_present()
+                ),
+            },
+            "secret_values": "never_returned",
+        }
+
+    def _delete_imported_secret(self, storage_service: str) -> None:
+        try:
+            self.secret_store.delete(
+                storage_service=storage_service,
+                version=1,
+            )
+        except Exception:
+            pass
+
+    @staticmethod
+    def _key_name(value: object) -> str:
+        name = value.strip() if isinstance(value, str) else ""
+        if _KEY_NAME.fullmatch(name) is None:
+            raise OperatorInputInvalidError(
+                "key name must use letters, numbers, dots, dashes, or underscores"
+            )
+        return name
+
+    @staticmethod
+    def _provider_id(value: object) -> str:
+        provider = value.strip().casefold() if isinstance(value, str) else ""
+        if _PROVIDER_ID.fullmatch(provider) is None:
+            raise OperatorInputInvalidError(
+                "provider must use a short lowercase identifier"
+            )
+        return provider
+
+    @staticmethod
+    def _secret_value(value: object) -> str:
+        candidate = value if isinstance(value, str) else ""
+        secret = candidate.strip()
+        if (
+            len(secret) < 8
+            or len(secret) > 16_384
+            or any(ord(character) < 32 for character in secret)
+        ):
+            raise OperatorInputInvalidError(
+                "the key value is invalid"
+            )
+        return secret
+
+    @staticmethod
+    def _environment_binding(value: object) -> str | None:
+        if value is None:
+            return None
+        name = value.strip() if isinstance(value, str) else ""
+        if not name:
+            return None
+        if _ENV_VAR.fullmatch(name) is None:
+            raise OperatorInputInvalidError(
+                "environment variable must use uppercase letters, "
+                "numbers, and underscores"
+            )
+        return name
+
+    @staticmethod
+    def _due_days(value: object) -> int:
+        if value is None or value == "":
+            return 30
+        if isinstance(value, bool):
+            raise OperatorInputInvalidError(
+                "due interval must be a whole number of days"
+            )
+        try:
+            days = int(value)
+        except (TypeError, ValueError):
+            raise OperatorInputInvalidError(
+                "due interval must be a whole number of days"
+            ) from None
+        if days < 1 or days > 3650:
+            raise OperatorInputInvalidError(
+                "due interval must be between 1 and 3650 days"
+            )
+        return days
+
+    def stage_standby_key(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        secret_value: object,
+        note: object = "",
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selected = selector.strip() if isinstance(selector, str) else ""
+        if not selected:
+            raise OperatorInputInvalidError("select one key")
+        try:
+            key = KeyResolver(self.database_path).resolve(selected)
+        except KeyNotAvailableError:
+            raise OperatorInputInvalidError(
+                "the selected key is unavailable"
+            ) from None
+        secret = self._secret_value(secret_value)
+        clean_note = self._standby_note(note)
+        inspection: OpenRouterCredentialInspection | None = None
+        if key.provider_id.casefold() == "openrouter":
+            try:
+                inspection = self.key_inspector.inspect_credential(
+                    SecretMaterial(secret)
+                )
+            except (
+                ProviderCredentialInvalidError,
+                OSError,
+                RuntimeError,
+                ValueError,
+            ):
+                raise OperatorKeyValidationError(
+                    "the standby OpenRouter key could not be verified"
+                ) from None
+
+        initialize_database(self.database_path)
+        if key.storage_service is None:
+            raise OperatorRotationUnavailableError(
+                "this key has no local storage"
+            )
+        staged_at = _timestamp(self.now())
+        secret_write_started = False
+        next_version = 0
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                version_row = connection.execute(
+                    """
+                    SELECT MAX(version) AS version
+                    FROM rotation_versions
+                    WHERE key_id = ?
+                    """,
+                    (key.key_id,),
+                ).fetchone()
+                next_version = int(version_row["version"] or 0) + 1
+                metadata_row = connection.execute(
+                    "SELECT metadata_json FROM keys WHERE key_id = ?",
+                    (key.key_id,),
+                ).fetchone()
+                if metadata_row is None:
+                    raise OperatorInputInvalidError(
+                        "the selected key is unavailable"
+                    )
+                metadata = _json_object(str(metadata_row["metadata_json"]))
+                previous_standbys = [
+                    int(row["version"])
+                    for row in connection.execute(
+                        """
+                        SELECT version
+                        FROM rotation_versions
+                        WHERE key_id = ? AND state = 'standby'
+                        """,
+                        (key.key_id,),
+                    ).fetchall()
+                ]
+                operator_metadata = metadata.get("operator")
+                if not isinstance(operator_metadata, dict):
+                    operator_metadata = {}
+                operator_metadata = dict(operator_metadata)
+                operator_metadata["standby"] = {
+                    "version": next_version,
+                    "note": clean_note,
+                    "staged_at": staged_at,
+                }
+                metadata["operator"] = operator_metadata
+                connection.execute(
+                    """
+                    UPDATE rotation_versions
+                    SET state = 'superseded'
+                    WHERE key_id = ? AND state = 'standby'
+                    """,
+                    (key.key_id,),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO rotation_versions (
+                        key_id, version, provider_resource_id, state,
+                        created_at, verified_at, activated_at,
+                        retired_at, rollback_until
+                    )
+                    VALUES (?, ?, ?, 'standby', ?, ?, NULL, NULL, NULL)
+                    """,
+                    (
+                        key.key_id,
+                        next_version,
+                        (
+                            inspection.resource_id
+                            if inspection is not None
+                            else None
+                        ),
+                        staged_at,
+                        staged_at if inspection is not None else None,
+                    ),
+                )
+                secret_write_started = True
+                self.secret_store.write(
+                    storage_service=str(key.storage_service),
+                    version=next_version,
+                    value=secret,
+                )
+                connection.execute(
+                    "UPDATE keys SET metadata_json = ? WHERE key_id = ?",
+                    (
+                        metadata_json(metadata),
+                        key.key_id,
+                    ),
+                )
+                append_event(
+                    connection,
+                    occurred_at=staged_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="key.standby.stage",
+                    result="success",
+                    key_id=key.key_id,
+                    metadata={
+                        "standby_version": next_version,
+                        "provider_verified": inspection is not None,
+                        "provider_resource_linked": bool(
+                            inspection is not None
+                            and inspection.resource_id
+                        ),
+                    },
+                )
+                connection.commit()
+            except KeyrotatorError:
+                connection.rollback()
+                if secret_write_started and key.storage_service:
+                    self._delete_secret_version(
+                        key.storage_service,
+                        next_version,
+                    )
+                raise
+            except (OSError, sqlite3.Error, RuntimeError, ValueError):
+                connection.rollback()
+                if secret_write_started and key.storage_service:
+                    self._delete_secret_version(
+                        key.storage_service,
+                        next_version,
+                    )
+                raise OperatorInputInvalidError(
+                    "the standby key could not be stored"
+                ) from None
+        for previous_version in previous_standbys:
+            self._delete_secret_version(
+                key.storage_service,
+                previous_version,
+            )
+        return {
+            "ok": True,
+            "standby": {
+                "key_id": key.key_id,
+                "key_name": key.key_name,
+                "version": next_version,
+                "provider_verified": inspection is not None,
+                "provider_resource_linked": bool(
+                    inspection is not None and inspection.resource_id
+                ),
+            },
+            "secret_values": "never_returned",
+        }
+
+    def activate_standby_key(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selected = selector.strip() if isinstance(selector, str) else ""
+        if not selected:
+            raise OperatorInputInvalidError("select one key")
+        try:
+            key = KeyResolver(self.database_path).resolve(selected)
+        except KeyNotAvailableError:
+            raise OperatorInputInvalidError(
+                "the selected key is unavailable"
+            ) from None
+        initialize_database(self.database_path)
+        with database_connection(self.database_path) as connection:
+            standby_row = connection.execute(
+                """
+                SELECT version
+                FROM rotation_versions
+                WHERE key_id = ? AND state = 'standby'
+                ORDER BY version DESC
+                LIMIT 1
+                """,
+                (key.key_id,),
+            ).fetchone()
+        if standby_row is None:
+            raise OperatorRotationUnavailableError(
+                "this key has no standby value"
+            )
+        standby_version = int(standby_row["version"])
+        if key.storage_service is None:
+            raise OperatorRotationUnavailableError(
+                "this key has no local storage"
+            )
+        if not self._secret_present(
+            key.storage_service,
+            standby_version,
+        ):
+            raise OperatorRotationUnavailableError(
+                "the standby value is missing from Keychain"
+            )
+
+        activated_at = _timestamp(self.now())
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                metadata_row = connection.execute(
+                    "SELECT metadata_json FROM keys WHERE key_id = ?",
+                    (key.key_id,),
+                ).fetchone()
+                if metadata_row is None:
+                    raise OperatorInputInvalidError(
+                        "the selected key is unavailable"
+                    )
+                metadata = _json_object(str(metadata_row["metadata_json"]))
+                operator_metadata = metadata.get("operator")
+                if isinstance(operator_metadata, dict):
+                    operator_metadata = dict(operator_metadata)
+                    operator_metadata.pop("standby", None)
+                    metadata["operator"] = operator_metadata
+                interval_days = self._rotation_interval_days(
+                    operator_metadata
+                )
+                next_due = _timestamp(
+                    self.now() + timedelta(days=interval_days)
+                )
+                previous_version = key.active_version
+                current_standby = connection.execute(
+                    """
+                    SELECT state
+                    FROM rotation_versions
+                    WHERE key_id = ? AND version = ?
+                    """,
+                    (key.key_id, standby_version),
+                ).fetchone()
+                if (
+                    current_standby is None
+                    or str(current_standby["state"]) != "standby"
+                ):
+                    raise OperatorRotationUnavailableError(
+                        "the standby value changed; refresh and try again"
+                    )
+                connection.execute(
+                    """
+                    UPDATE rotation_versions
+                    SET state = 'manual-retired', retired_at = ?
+                    WHERE key_id = ? AND state = 'active'
+                    """,
+                    (activated_at, key.key_id),
+                )
+                activated = connection.execute(
+                    """
+                    UPDATE rotation_versions
+                    SET state = 'active', activated_at = ?
+                    WHERE key_id = ? AND version = ? AND state = 'standby'
+                    """,
+                    (activated_at, key.key_id, standby_version),
+                )
+                if activated.rowcount != 1:
+                    raise OperatorRotationUnavailableError(
+                        "the standby value changed; refresh and try again"
+                    )
+                connection.execute(
+                    """
+                    UPDATE keys
+                    SET active_version = ?, rotated_at = ?, next_due = ?,
+                        metadata_json = ?
+                    WHERE key_id = ?
+                    """,
+                    (
+                        standby_version,
+                        activated_at,
+                        next_due,
+                        metadata_json(metadata),
+                        key.key_id,
+                    ),
+                )
+                append_event(
+                    connection,
+                    occurred_at=activated_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="key.standby.activate",
+                    result="success",
+                    key_id=key.key_id,
+                    metadata={
+                        "previous_version": previous_version,
+                        "active_version": standby_version,
+                        "cleanup_state": "provider-delete-required",
+                    },
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return {
+            "ok": True,
+            "rotation": {
+                "key_id": key.key_id,
+                "key_name": key.key_name,
+                "active_version": standby_version,
+                "next_due": next_due,
+                "cleanup_state": "provider-delete-required",
+            },
+            "secret_values": "never_returned",
+        }
+
+    @staticmethod
+    def _rotated_interval_days(metadata: dict[str, object]) -> int:
+        operator_metadata = metadata.get("operator")
+        return LocalOperatorService._rotation_interval_days(
+            operator_metadata
+        )
+
+    @staticmethod
+    def _rotation_interval_days(value: object) -> int:
+        if not isinstance(value, dict):
+            return 30
+        raw_days = value.get("rotation_interval_days")
+        if isinstance(raw_days, bool):
+            return 30
+        try:
+            days = int(raw_days)
+        except (TypeError, ValueError):
+            return 30
+        return min(3650, max(1, days))
+
+    @staticmethod
+    def _standby_note(value: object) -> str:
+        note = value.strip() if isinstance(value, str) else ""
+        if len(note) > 200 or any(
+            ord(character) < 32 and character not in "\n\t"
+            for character in note
+        ) or _CREDENTIAL_LIKE_TEXT.search(note):
+            raise OperatorInputInvalidError(
+                "standby note is invalid"
+            )
+        return note
+
+    def _delete_secret_version(
+        self,
+        storage_service: str,
+        version: int,
+    ) -> None:
+        try:
+            self.secret_store.delete(
+                storage_service=storage_service,
+                version=version,
+            )
+        except Exception:
+            pass
+
+    def issue_handoff_code(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        description: object = "",
+        ttl: object = "8h",
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selected = selector.strip() if isinstance(selector, str) else ""
+        if not selected:
+            raise OperatorInputInvalidError("select one key")
+        clean_description = self._handoff_description(description)
+        ttl_value = ttl.strip() if isinstance(ttl, str) else "8h"
+        ttl_seconds = parse_handoff_ttl(ttl_value)
+        captured: list[str] = []
+        record = self.handoff_service.issue(
+            AuthorizationIdentity(principal_type="human"),
+            selector=selected,
+            code_sink=captured.append,
+            ttl_seconds=ttl_seconds,
+            description=clean_description,
+        )
+        if not captured:
+            raise OperatorInputInvalidError(
+                "the handoff code could not be created"
+            )
+        code = captured[0]
+        metadata = record.metadata(now=self.now())
+        metadata["description"] = record.description
+        return {
+            "ok": True,
+            "handoff_code": metadata,
+            "code": code,
+            "code_delivery": {
+                "state": "shown-once",
+                "included_in_history": False,
+            },
+            "secret_values": "never_returned",
+        }
+
+    def revoke_handoff_code(
+        self,
+        token: str | None,
+        *,
+        code_id: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selected = code_id.strip() if isinstance(code_id, str) else ""
+        if not selected:
+            raise OperatorInputInvalidError(
+                "select one handoff code"
+            )
+        record = self.handoff_service.revoke(
+            AuthorizationIdentity(principal_type="human"),
+            code_id=selected,
+        )
+        return {
+            "ok": True,
+            "handoff_code": record.metadata(now=self.now()),
+            "code_values": "never_returned",
+        }
+
+    @staticmethod
+    def _handoff_description(value: object) -> str:
+        description = value.strip() if isinstance(value, str) else ""
+        if len(description) > 280 or any(
+            ord(character) < 32 and character not in "\n\t"
+            for character in description
+        ) or _CREDENTIAL_LIKE_TEXT.search(description):
+            raise HandoffDescriptionInvalidError(
+                "handoff description is invalid"
+            )
+        return description
+
+    def _rotation_target(
+        self,
+        token: str | None,
+        selector: object,
+    ) -> str:
+        self._require_session(token)
+        selected = selector.strip() if isinstance(selector, str) else ""
+        if not selected:
+            raise OperatorInputInvalidError(
+                "select one key"
+            )
+        try:
+            key = KeyResolver(self.database_path).resolve(selected)
+        except KeyNotAvailableError:
+            raise OperatorInputInvalidError(
+                "the selected key is unavailable"
+            ) from None
+        if key.provider_id.casefold() != "openrouter":
+            raise OperatorRotationUnavailableError(
+                "automatic rotation currently supports OpenRouter only"
+            )
+        if not self._management_key_present():
+            raise OperatorRotationUnavailableError(
+                "the OpenRouter management key is not available"
+            )
+        if key.active_version is None:
+            raise OperatorRotationUnavailableError(
+                "the selected key has no active version"
+            )
+        with database_connection(
+            self.database_path,
+            read_only=True,
+        ) as connection:
+            row = connection.execute(
+                """
+                SELECT provider_resource_id
+                FROM rotation_versions
+                WHERE key_id = ? AND version = ?
+                """,
+                (key.key_id, key.active_version),
+            ).fetchone()
+        if row is None or not row["provider_resource_id"]:
+            raise OperatorRotationUnavailableError(
+                "the OpenRouter key is not linked to its management record"
+            )
+        return key.key_id
+
+    def plan_rotation(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+    ) -> dict[str, object]:
+        key_id = self._rotation_target(token, selector)
+        plan = self.rotation_service.plan(
+            AuthorizationIdentity(principal_type="human"),
+            selector=key_id,
+            backend_name="openrouter",
+        )
+        return {
+            "ok": True,
+            "plan": {
+                "key_id": plan.get("key_id"),
+                "key_name": plan.get("key_name"),
+                "provider_id": plan.get("provider_id"),
+                "plan_digest": plan.get("plan_digest"),
+                "backend": plan.get("backend"),
+                "mode": plan.get("mode"),
+                "capability": plan.get("capability"),
+                "rollback_kind": plan.get("rollback_kind"),
+                "expires_at": plan.get("expires_at"),
+                "steps": plan.get("steps", []),
+            },
+            "secret_values": "never_returned",
+        }
+
+    def apply_rotation(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        plan_digest: object,
+        idempotency_id: object,
+    ) -> dict[str, object]:
+        key_id = self._rotation_target(token, selector)
+        digest = (
+            plan_digest.strip() if isinstance(plan_digest, str) else ""
+        )
+        request_id = (
+            idempotency_id.strip()
+            if isinstance(idempotency_id, str)
+            else ""
+        )
+        if not digest or not request_id:
+            raise OperatorInputInvalidError(
+                "the rotation confirmation is incomplete"
+            )
+        result = self.rotation_service.apply(
+            AuthorizationIdentity(principal_type="human"),
+            selector=key_id,
+            backend_name="openrouter",
+            plan_digest=digest,
+            idempotency_id=request_id,
+        )
+        next_due = None
+        try:
+            with database_connection(self.database_path) as connection:
+                metadata_row = connection.execute(
+                    "SELECT metadata_json FROM keys WHERE key_id = ?",
+                    (key_id,),
+                ).fetchone()
+                metadata = (
+                    _json_object(str(metadata_row["metadata_json"]))
+                    if metadata_row is not None
+                    else {}
+                )
+                interval_days = self._rotated_interval_days(metadata)
+                next_due = _timestamp(
+                    self.now() + timedelta(days=interval_days)
+                )
+                connection.execute(
+                    "UPDATE keys SET next_due = ? WHERE key_id = ?",
+                    (next_due, key_id),
+                )
+                connection.commit()
+        except (OSError, sqlite3.Error, ValueError):
+            next_due = None
+        return {
+            "ok": True,
+            "rotation": {
+                "key_id": result.get("key_id"),
+                "key_name": result.get("key_name"),
+                "state": result.get("state"),
+                "verified": result.get("verified"),
+                "cleanup_state": result.get("cleanup_state"),
+                "rollback_kind": result.get("rollback_kind"),
+                "plan_digest": result.get("plan_digest"),
+                "next_due": next_due,
+            },
+            "secret_values": "never_returned",
+        }

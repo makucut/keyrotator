@@ -18,9 +18,14 @@ GENERIC_ROTATION_MIGRATION: Migration = import_module(
     ".migrations.002_generic_rotation",
     package=__package__,
 ).INITIAL_MIGRATION
+HANDOFF_DESCRIPTION_MIGRATION: Migration = import_module(
+    ".migrations.003_handoff_descriptions",
+    package=__package__,
+).INITIAL_MIGRATION
 MIGRATIONS: tuple[Migration, ...] = (
     INITIAL_MIGRATION,
     GENERIC_ROTATION_MIGRATION,
+    HANDOFF_DESCRIPTION_MIGRATION,
 )
 CURRENT_SCHEMA_VERSION = max(migration.version for migration in MIGRATIONS)
 REQUIRED_TABLES = (
@@ -32,6 +37,7 @@ REQUIRED_TABLES = (
     "agent_policy_rules",
     "human_sessions",
     "handoff_codes",
+    "handoff_code_descriptions",
     "rotation_versions",
     "rotation_plans",
     "rotation_idempotency",

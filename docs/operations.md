@@ -45,6 +45,20 @@ keyrotator --version
 
 See [deployment.md](deployment.md) for the combined `makucut-keys` command.
 
+## Operator Page
+
+Start the loopback-only human surface from a checkout:
+
+```bash
+PYTHONPATH=src python3 -m keyrotator operator serve --open
+```
+
+The page binds to `127.0.0.1` and requires a local human session before writes.
+It supports metadata inventory, write-only key intake, due dates, standby key
+activation, OpenRouter plan/apply, and described handoff codes. The detailed
+Chinese workflow is in
+[operator-quickstart-cn.md](operator-quickstart-cn.md).
+
 ## Database Migration
 
 Inspect and preview first:

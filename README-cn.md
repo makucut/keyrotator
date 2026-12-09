@@ -23,12 +23,32 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - provider-agnostic `rotate plan` 和 `rotate apply`
 - OpenRouter Management API adapter 和 Keychain replacement 存储
 - 本地 active version 提交后清理旧 OpenRouter Key
+- loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
+  OpenRouter 自动轮换和带说明的交接码
 
 当前公开版本仍是 `0.2.1`。OpenRouter 是 `0.3.0` source candidate 的第一个
 真实 Provider adapter，并已完成零费用真实账户轮换验证；更多 Provider 和正式
 发布仍属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 本机图形页面
+
+当前 checkout 可以直接打开本机操作页面：
+
+```bash
+cd ~/keyrotator
+PYTHONPATH=src python3 -m keyrotator operator serve --open
+```
+
+页面只监听 `127.0.0.1`，敏感操作使用 Touch ID 或 Mac 密码确认。添加 Key、
+保存备用 Key、查看到期日和申请交接码都不需要记一长串命令。
+
+完整的添加、轮换、备用值和交接码步骤见
+[Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
+
+`keyrotator operator` 仍属于 `0.3.0` source candidate。最新公开包 `0.2.1`
+不包含这个页面，因此现在请从 checkout 启动。
 
 ## 安装与运行
 
@@ -211,7 +231,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 167 tests。剩余工作和顺序见
+当前基线为 180 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

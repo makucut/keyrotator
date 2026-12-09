@@ -30,6 +30,8 @@ Version `0.3.0` release candidate implements:
 - provider-agnostic `rotate plan` and `rotate apply`
 - an OpenRouter Management API adapter with Keychain-backed replacement storage
 - post-commit cleanup of the previous OpenRouter key
+- a Chinese loopback-only operator page for key intake, due dates, standby
+  values, OpenRouter rotation, and described handoff codes
 
 The latest published package remains `0.2.1`. OpenRouter is the first real
 Provider adapter in the `0.3.0` source candidate and has passed a zero-cost live
@@ -75,6 +77,24 @@ Local development can also use:
 ```bash
 ./bin/keyrotator --version
 ```
+
+## Local Operator Page
+
+The current source candidate can open a human-facing page:
+
+```bash
+cd ~/keyrotator
+PYTHONPATH=src python3 -m keyrotator operator serve --open
+```
+
+The page binds only to `127.0.0.1` and requires Touch ID or the local Mac
+password before writes. See the
+[Chinese operator quickstart](docs/operator-quickstart-cn.md) for key intake,
+OpenRouter rotation, standby activation, due-date handling, and described
+handoff codes.
+
+`keyrotator operator` remains part of the `0.3.0` source candidate. The latest
+published `0.2.1` package does not include this page.
 
 Build local artifacts:
 
@@ -241,7 +261,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 167 tests. See
+The current baseline is 180 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

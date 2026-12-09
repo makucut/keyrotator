@@ -25,4 +25,5 @@ include = ["keyrotator*"]
 "keyrotator.resources" = [
     "schema.json",
     "skills/keyrotator-secrets/*.md",
+    "operator/*.html",
 ]

@@ -12,10 +12,12 @@ RESOURCE_PACKAGE = "keyrotator.resources"
 
 SKILL_RESOURCE = "skills/keyrotator-secrets/SKILL.md"
 SCHEMA_RESOURCE = "schema.json"
+OPERATOR_PAGE_RESOURCE = "operator/index.html"
 
 REQUIRED_RESOURCES = (
     SKILL_RESOURCE,
     SCHEMA_RESOURCE,
+    OPERATOR_PAGE_RESOURCE,
 )
 
 
