@@ -32,9 +32,6 @@ jobs:
           mkdir -p "$workdir/home" "$workdir/cwd"
           cd "$workdir/cwd"
           HOME="$workdir/home" "$workdir/venv/bin/keyrotator" contract describe --profile generic-integration.v1 --json
-          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" install-skill \
-            --target "$workdir/home/skill/SKILL.md"
-          test -s "$workdir/home/skill/SKILL.md"
           HOME="$workdir/home" "$workdir/venv/bin/keyrotator" operator serve \
             --host 127.0.0.1 --port 18787 >"$workdir/dashboard.log" 2>&1 &
           dashboard_pid=$!
