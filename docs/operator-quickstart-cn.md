@@ -1,6 +1,6 @@
 # Keyrotator 本机页面快速指南
 
-这份指南对应 `0.4.0` source candidate 中的
+这份指南对应 `0.4.0` 中的
 `keyrotator operator serve`。旧的 Makucut 控制台不在当前 `main`，不要从历史
 提交恢复整套旧后台。
 
@@ -218,5 +218,4 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。
-- 页面内管理 Key 设置、Key 组、Agent 接收码和 Key 元数据编辑属于 `0.4.0`
-  source candidate。
+- 页面内管理 Key 设置、Key 组、Agent 授权交接码和 Key 元数据编辑已在 `0.4.0` 提供。

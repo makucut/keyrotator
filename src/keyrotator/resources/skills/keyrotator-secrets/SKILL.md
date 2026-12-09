@@ -11,14 +11,14 @@ access boundary for managed keys.
 The current CLI implements Contract v1 and the additive
 `generic-integration.v1` profile: fixed Agent credentials, stored policy
 scopes, single-key handoff codes, protected `get`/`exec`, metadata-only audit,
-and OpenRouter Provider rotation in the `0.4.0` source candidate.
+and OpenRouter Provider rotation in keyrotator `0.4.0`.
 
 ## Runtime
 
 Use one of these launchers:
 
 - Local checkout: `uvx --from . keyrotator ...`
-- Pinned release: `uvx --from 'keyrotator==0.3.0' keyrotator ...`
+- Pinned release: `uvx --from 'keyrotator==0.4.0' keyrotator ...`
 - Installed tool: `keyrotator ...`
 - Combined consumer: `uvx --from /path/to/makucut-keys --with /path/to/keyrotator makucut-keys ...`
 
@@ -52,7 +52,7 @@ Run the relevant `--help` before using an unfamiliar command.
 
 A human registers each Agent with one credential and a stored long-lived scope.
 The scope may cover a personal key set, a Provider family, a project, all
-managed keys, or, in the `0.4.0` source candidate, a named page-created key
+managed keys, or a named page-created key
 group. Group membership changes take effect on the next request.
 
 The preferred page flow issues a short-lived one-time receive code instead of

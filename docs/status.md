@@ -1,18 +1,18 @@
 # Current Status
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Baseline
 
-- Released version: `0.3.0`
+- Released version: `0.4.0`
 - Branch: `main`
 - Test baseline: 190 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
-- Public package publication: published to PyPI `0.3.0`
+- Public package publication: published to PyPI `0.4.0`
 - Remote handoff state: synchronized with `origin/main`
-- Reviewed source release: GitHub tag/release `v0.3.0`
-- PyPI release: `keyrotator==0.3.0`
+- Reviewed source release: GitHub tag/release `v0.4.0`
+- PyPI release: `keyrotator==0.4.0`
 
 ## Implemented
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-09
 - A loopback-only Chinese operator page with local human authentication,
   metadata inventory, write-only key intake, provider expiry/status, standby
   key activation, OpenRouter rotation, and described handoff codes.
-- `0.4.0` candidate additions: stable operator address, write-only Keychain
+- Version `0.4.0` additions: stable operator address, write-only Keychain
   setup for the OpenRouter management key, named cross-Provider key groups,
   fixed-Agent group authorization, short-lived receive-code enrollment, and
   key metadata editing and on-demand Agent authorization handoff from the
@@ -47,7 +47,7 @@ Last updated: 2026-12-09
 - Rotation is explicit and on-demand; due dates do not trigger Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- PyPI and GitHub release pins are aligned on `0.3.0`.
+- PyPI and GitHub release pins are aligned on `0.4.0`.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries

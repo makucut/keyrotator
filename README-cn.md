@@ -10,7 +10,7 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 当前状态
 
-`0.3.0` 已实现：
+`0.4.0` 已实现：
 
 - metadata-only `inventory` 和 `which`
 - 敏感操作所需的本地人工认证
@@ -26,20 +26,19 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
   OpenRouter 自动轮换和带说明的交接码
 
-未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
-管理 Key、跨 Provider 的命名 Key 组、按需生成的 Agent 授权交接码，以及
-Key 名称/备注/环境变量编辑。授权交接码用来兑换 Agent 用户自己的授权码，
-不是直接交接某把 API Key。OpenRouter 轮换仍需在页面手动确认，没有后台
-定时任务。
+`0.4.0` 增加了固定页面地址、页面内填写 OpenRouter 管理 Key、跨 Provider 的
+命名 Key 组、按需生成的 Agent 授权交接码，以及 Key 名称/备注/环境变量编辑。
+授权交接码用来兑换 Agent 用户自己的授权码，不是直接交接某把 API Key。
+OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 
-`0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
+`0.4.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 本机图形页面
 
-`0.4.0` source candidate 可以用一条命令打开本机操作页面：
+本机操作页面可以用一条命令打开：
 
 ```bash
 uvx --from "$HOME/keyrotator" keyrotator operator serve --open
@@ -50,8 +49,7 @@ uvx --from "$HOME/keyrotator" keyrotator operator serve --open
 只保存到 macOS 钥匙串，之后不会再次显示。添加 Key、保存备用 Key、查看到期日
 和申请交接码都不需要记一长串命令。
 
-最新公开的 `0.3.0` 仍使用 `8765`，管理 Key 需要启动前注入。页面内管理 Key
-设置属于 `0.4.0`。
+上一个 `0.3.0` 版本使用 `8765`，管理 Key 需要启动前注入。
 
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
@@ -71,20 +69,20 @@ uvx --from . keyrotator --help
 发布后固定版本：
 
 ```bash
-uvx --from 'keyrotator==0.3.0' keyrotator --version
+uvx --from 'keyrotator==0.4.0' keyrotator --version
 ```
 
 也可以使用已审阅的 GitHub source release：
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.3.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.4.0' \
   keyrotator --version
 ```
 
 高频使用：
 
 ```bash
-uv tool install 'keyrotator==0.3.0'
+uv tool install 'keyrotator==0.4.0'
 keyrotator --version
 ```
 
@@ -109,7 +107,7 @@ uvx --from /path/to/makucut-keys \
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.3.0' \
+  --with 'keyrotator==0.4.0' \
   makucut-keys doctor --json
 ```
 
@@ -139,7 +137,7 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 子进程可以消费 Key 时优先使用 `exec`。只有调用方确实需要在内存中获得内容
 时才使用 `get`。
 
-`0.4.0` source candidate 的页面可以先创建命名组、跨 Provider 勾选 Key，再创建
+页面可以先创建命名组、跨 Provider 勾选 Key，再创建
 Agent 用户并绑定整组授权。授权交接码创建后随时生成；Agent 用 `agents redeem`
 兑换，新授权码只写入专用文件描述符。对已有 Agent 生成时，兑换会轮换旧授权码。
 

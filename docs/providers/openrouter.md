@@ -1,6 +1,6 @@
 # OpenRouter Provider Rotation
 
-Status: live-verified and released in keyrotator `0.3.0`
+Status: live-verified and released in keyrotator `0.4.0`
 
 The first real Provider adapter uses the official
 [OpenRouter Management API](https://openrouter.ai/docs/guides/overview/auth/management-api-keys).

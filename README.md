@@ -17,7 +17,7 @@ to the independent `makucut-keys` package.
 
 ## Current Status
 
-Version `0.3.0` implements:
+Version `0.4.0` implements:
 
 - metadata-only `inventory` and `which`
 - local human authentication for privileged operations
@@ -33,15 +33,15 @@ Version `0.3.0` implements:
 - a Chinese loopback-only operator page for key intake, due dates, standby
   values, OpenRouter rotation, and described handoff codes
 
-The unreleased `0.4.0` source candidate adds the stable operator address, a
-write-only OpenRouter management-key form, and named cross-Provider key groups
-that can be granted to an Agent user. Authorization handoff codes are generated
-on demand, exchanged for the Agent's own credential, and rotate an existing
-credential when redeemed. The page can also edit key names, labels, and local
-environment bindings. OpenRouter rotation remains an explicit on-demand action;
-there is no background scheduler.
+Version `0.4.0` adds the stable operator address, a write-only OpenRouter
+management-key form, and named cross-Provider key groups granted to Agent
+users. Authorization handoff codes are generated on demand, exchanged for the
+Agent's own credential, and rotate an existing credential when redeemed. The
+page can also edit key names, labels, and local environment bindings.
+OpenRouter rotation remains an explicit on-demand action; there is no
+background scheduler.
 
-`0.3.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
+`0.4.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
 adapter and has passed a zero-cost live rotation check. Additional Providers
 remain separate.
 
@@ -63,20 +63,20 @@ uvx --from . keyrotator --help
 From a released package, pin the exact version:
 
 ```bash
-uvx --from 'keyrotator==0.3.0' keyrotator --version
+uvx --from 'keyrotator==0.4.0' keyrotator --version
 ```
 
 The reviewed GitHub source release is also available:
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.3.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.4.0' \
   keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.3.0'
+uv tool install 'keyrotator==0.4.0'
 keyrotator --version
 ```
 
@@ -88,7 +88,7 @@ Local development can also use:
 
 ## Human Operator Page
 
-The `0.4.0` source candidate opens the human-facing page with one command:
+The human-facing page opens with one command:
 
 ```bash
 uvx --from . keyrotator operator serve --open
@@ -98,9 +98,8 @@ The stable local address is `http://127.0.0.1:8766/`. After Touch ID or Mac
 password confirmation, the OpenRouter management key can be entered directly in
 the page. It is stored only in macOS Keychain and is not shown again.
 
-The latest published `0.3.0` package still starts on port `8765` and requires
-the management key through environment injection. The page setup form is part
-of `0.4.0`. See the
+The previous `0.3.0` package started on port `8765` and required the
+management key through environment injection. See the
 [Chinese operator quickstart](docs/operator-quickstart-cn.md) for key intake,
 OpenRouter rotation, standby activation, due-date handling, and described
 handoff codes.
@@ -126,7 +125,7 @@ After both packages are released, pin both versions:
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.3.0' \
+  --with 'keyrotator==0.4.0' \
   makucut-keys doctor --json
 ```
 
@@ -161,7 +160,7 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 Prefer `exec` when a child process can consume the value. Direct `get` is for
 consumers that genuinely need the value in memory.
 
-The `0.4.0` source-candidate operator page can instead create a named group,
+The operator page can instead create a named group,
 select keys across Providers, and grant that whole group to one pending Agent.
 The page shows a one-time receive code; the Agent redeems it with
 `agents redeem` and receives its fixed credential through a dedicated file

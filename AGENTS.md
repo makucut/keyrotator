@@ -5,7 +5,7 @@ Agent credentials, stored policy scopes, exact key selectors, single-key
 handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
 installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
 
-The current released version is `0.3.0`. The version in `pyproject.toml` and
+The current released version is `0.4.0`. The version in `pyproject.toml` and
 `src/keyrotator/__init__.py` must agree. A later release requires separate
 human authorization.
 

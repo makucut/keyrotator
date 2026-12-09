@@ -4,12 +4,12 @@ All notable changes to keyrotator are recorded here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
 versioning as defined below.
 
-The reviewed `v0.3.0` release is published on GitHub and PyPI. Entries
+The reviewed `v0.4.0` release is published on GitHub and PyPI. Entries
 describe tagged source baselines and released artifacts.
 
-The reviewed `v0.3.0` source release is published at
-[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.3.0)
-and [PyPI](https://pypi.org/project/keyrotator/0.3.0/).
+The reviewed `v0.4.0` source release is published at
+[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.4.0)
+and [PyPI](https://pypi.org/project/keyrotator/0.4.0/).
 
 ## Versioning Policy
 
@@ -42,7 +42,7 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-10
 
 ### Added
 
@@ -77,6 +77,16 @@ Before a release:
 - Agent receive codes are stored only as hashes, expire by default after ten
   minutes, and cannot be reused after redemption.
 - Handoff-code plaintext remains unavailable after the creation response.
+
+### Verification
+
+- keyrotator: 190/190 tests passed with `ResourceWarning` treated as an error.
+- makucut-keys cross-project installed suite: 5/5 tests passed.
+- local `uvx`: `keyrotator 0.4.0`; combined `keyrotator-cli=ok`.
+- Clean wheel/sdist build passed the artifact audit and includes both new
+  authorization-handoff migrations and the packaged operator page.
+- The reviewed source was published as the `v0.4.0` GitHub tag/release and PyPI
+  wheel/sdist pair.
 
 ## [0.3.0] - 2026-12-09
 

@@ -33,13 +33,13 @@ uvx --from . keyrotator --help
 For a pinned release, use the exact package version:
 
 ```bash
-uvx --from 'keyrotator==0.3.0' keyrotator --version
+uvx --from 'keyrotator==0.4.0' keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.3.0'
+uv tool install 'keyrotator==0.4.0'
 keyrotator --version
 ```
 
@@ -47,7 +47,7 @@ See [deployment.md](deployment.md) for the combined `makucut-keys` command.
 
 ## Operator Page
 
-Start the `0.4.0` source-candidate loopback human surface:
+Start the loopback human surface:
 
 ```bash
 uvx --from "$HOME/keyrotator" keyrotator operator serve --open
