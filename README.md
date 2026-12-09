@@ -213,7 +213,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 155 tests. See
+The current baseline is 157 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

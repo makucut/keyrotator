@@ -19,6 +19,12 @@ uvx --from . keyrotator --version
 uvx --from . keyrotator --help
 ```
 
+The repository smoke check also covers the combined consumer:
+
+```bash
+scripts/verify_uvx.sh
+```
+
 From a published package, pin the version:
 
 ```bash

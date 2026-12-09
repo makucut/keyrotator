@@ -15,7 +15,11 @@ Build artifacts:
 uv build --out-dir dist --no-create-gitignore
 ```
 
-Before release, run built-wheel tests and an external-directory `uvx` smoke.
+Before release, run built-wheel tests and the external-directory `uvx` smoke:
+
+```bash
+scripts/verify_uvx.sh
+```
 
 ## Launch
 

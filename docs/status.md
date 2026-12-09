@@ -6,7 +6,7 @@ Last updated: 2026-12-09
 
 - Version: `0.2.1`
 - Branch: local `main`
-- Test baseline: 155 tests
+- Test baseline: 157 tests
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: not performed
@@ -30,7 +30,7 @@ Last updated: 2026-12-09
   transport coverage.
 - Recovery, trusted-machine sync, dashboard, and release hardening remain
   separate product work.
-- Package artifacts still need cache-file exclusion and clean-build checks.
+- `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - The package has not been published; `uvx` currently uses a local checkout or
   a reviewed Git source.
 

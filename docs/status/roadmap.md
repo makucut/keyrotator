@@ -10,14 +10,14 @@ Last updated: 2026-12-09
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Test baseline: 155 tests
+- Test baseline: 157 tests
 - Release state: local wheel/sdist and local `uvx`; not pushed or published
 
 ## Workstreams
 
 | Workstream | Status | Current fact |
 | --- | --- | --- |
-| K0 Independent surface | In progress | Generic docs and setup assets are being removed; publication metadata remains a decision |
+| K0 Independent surface | Complete | Generic docs, Skill, setup assets, and package metadata are aligned; publication metadata remains a decision |
 | K1 Contract extension | Complete | `contract describe` and generic rotation plan/apply are installed and tested |
 | K2 Consumer adapter | Complete | `makucut-keys` uses installed keyrotator CLI/JSON parsers |
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
