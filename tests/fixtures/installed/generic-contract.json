@@ -1,0 +1,16 @@
+{
+  "profile": "generic-integration.v1",
+  "key_id": "key-local-fixture",
+  "key_name": "generic/local/example",
+  "provider_id": "generic-fixture",
+  "backend": "generic-fixture",
+  "failing_backend": "generic-fixture-failing",
+  "authorized_agent_id": "agent-installedfixture01",
+  "authorized_agent_name": "installed-contract",
+  "inventory_agent_id": "agent-installedfixture02",
+  "inventory_agent_name": "installed-inventory",
+  "agent_secret": "fixtureCredentialNeverReturned000000000000000000",
+  "idempotency_id": "idem-installed-contract-0001",
+  "backend_secret_marker": "synthetic-nonsecret-fixture-material",
+  "human_session_token": "fixture-human-session-token-000000000000000000000000"
+}

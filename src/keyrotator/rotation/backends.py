@@ -139,11 +139,24 @@ class SyntheticRotationBackend:
         )
 
 
+class FailingSyntheticRotationBackend(SyntheticRotationBackend):
+    """Synthetic backend that fails only at replacement creation."""
+
+    def create(self, request: CreateRequest) -> CreateOutcome:
+        del request
+        return CreateOutcome(status=OutcomeStatus.FAILED)
+
+
 def default_backend_registry() -> dict[str, BackendRegistration]:
     return {
         "generic-fixture": BackendRegistration(
             name="generic-fixture",
             kind="fake-local",
             adapter=SyntheticRotationBackend(),
-        )
+        ),
+        "generic-fixture-failing": BackendRegistration(
+            name="generic-fixture-failing",
+            kind="fake-local",
+            adapter=FailingSyntheticRotationBackend(),
+        ),
     }
