@@ -31,7 +31,7 @@ jobs:
           "$workdir/venv/bin/pip" install --no-deps "$workdir"/dist/*.whl
           mkdir -p "$workdir/home" "$workdir/cwd"
           cd "$workdir/cwd"
-          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" migrate inspect --json
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" contract describe --profile generic-integration.v1 --json
           HOME="$workdir/home" "$workdir/venv/bin/keyrotator" install-skill \
             --target "$workdir/home/skill/SKILL.md"
           test -s "$workdir/home/skill/SKILL.md"
