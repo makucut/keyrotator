@@ -22,7 +22,7 @@ Last updated: 2026-12-09
 | K1 Contract extension | Complete | `contract describe` and generic rotation plan/apply are installed and tested |
 | K2 Consumer adapter | Complete | `makucut-keys` uses installed keyrotator CLI/JSON parsers |
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
-| K4 Legacy shim | Executed, approval audit needed | Source shim was removed in `cdcfd02`; preserve the release/rollback evidence and confirm the approval record |
+| K4 Legacy shim | Complete | Source shim was removed in `cdcfd02`; `v0.2.1` was published with release/rollback evidence retained |
 | K5 Provider rotation | Pending | Real Provider adapters and rollback providers remain unimplemented |
 | K6 Recovery and release | Partial | `0.2.1` is published; recovery, sync, operator surface, and provenance remain pending |
 
@@ -32,8 +32,8 @@ Last updated: 2026-12-09
 2. Resolve the frozen Contract v1 legacy wording through the approved contract
    process; do not silently rewrite frozen v1.
 3. Design and test real Provider adapters with fake transports.
-4. Revisit recovery, sync, operator surface, and public release only after
-   separate human approval.
+4. Revisit recovery, sync, and operator surface; keep release pins aligned
+   with future approved versions.
 
 ## Explicitly Out Of Scope
 

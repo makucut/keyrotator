@@ -33,8 +33,8 @@ Last updated: 2026-12-09
 - Recovery, trusted-machine sync, dashboard, and release hardening remain
   separate product work.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- The package has not been published; `uvx` currently uses a local checkout or
-  a reviewed Git source.
+- The package is published on PyPI and GitHub; `uvx` can use the versioned
+  PyPI package or the `v0.2.1` Git tag.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries
