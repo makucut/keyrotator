@@ -52,16 +52,17 @@ Before a release:
 - A stable default operator address at `http://127.0.0.1:8766/`.
 - Named cross-Provider key groups stored in existing scope metadata with a
   reserved operator-page namespace.
-- Operator-page registration of fixed Agent credentials and whole-group
-  authorization with explicit replacement semantics.
-- Short-lived one-time Agent receive codes. A pending enrollment binds one
-  named Agent to one group policy; `agents redeem` delivers the fixed
-  credential to a dedicated descriptor without showing it in terminal output.
+- Operator-page creation of Agent users with whole-group authorization and
+  explicit replacement semantics.
+- On-demand, short-lived one-time authorization handoff codes. Creating an
+  Agent user does not issue a credential; a pending or active Agent can receive
+  a handoff code later. `agents redeem` exchanges it for the fixed Agent
+  credential through a dedicated descriptor. Redeeming an active Agent's code
+  rotates the old credential.
 - Operator-page editing of key names, labels, and local environment-variable
   bindings without reading or replacing key values.
-- Agent-scoped handoff-code issuance from the operator page. The button appears
-  only for active Agents whose stored policy grants `handoff_issue`; issuance
-  still enforces the Agent's key scope and shows the plaintext once.
+- Authorization handoff is separate from single-Key handoff. Agent cards issue
+  user credentials, not access to one selected Provider key.
 - Group deletion revokes policies scoped to that group; membership changes take
   effect on the next Agent request.
 

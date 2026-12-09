@@ -818,7 +818,7 @@
         </div>
         <div class="access-grid">
           <div>
-            <h3>登记 Agent</h3>
+            <h3>登记 Agent 用户</h3>
             <form id="agent-register-form">
               <div class="field">
                 <label for="agent-name">Agent 名称</label>
@@ -826,7 +826,7 @@
                   autocomplete="off" spellcheck="false"
                   placeholder="例如 local-worker">
                 <div class="field-hint">
-                  接收码只显示一次，10 分钟内可兑换一次。
+                  先创建 Agent 用户并绑定授权组。授权交接码可以在创建后随时生成。
                 </div>
               </div>
               <div class="field">
@@ -866,7 +866,7 @@
                 aria-live="polite"></div>
               <button id="agent-register-button" class="button"
                 type="submit">
-                生成接收码
+                创建 Agent 用户
               </button>
             </form>
           </div>
@@ -935,10 +935,10 @@
           </div>
         </div>
         <div style="margin-top: 22px">
-          <h3>待领取 Agent</h3>
+          <h3>待交接 Agent</h3>
           <div id="agent-enrollment-list" class="agent-list"></div>
           <div id="agent-enrollment-empty" class="empty hidden">
-            没有待领取的接收码。
+            还没有待交接的 Agent 用户。
           </div>
           <h3>已登记 Agent</h3>
           <div id="agent-list" class="agent-list"></div>
@@ -1273,8 +1273,8 @@
   <dialog id="agent-credential-dialog">
     <div class="dialog-head">
       <div>
-        <div class="subtitle">只显示一次</div>
-        <h2>Agent 凭证已生成</h2>
+        <div class="subtitle">授权交接码 · 只显示一次</div>
+        <h2>授权交接码已生成</h2>
       </div>
       <button id="agent-credential-close" class="close" type="button"
         aria-label="关闭">
@@ -1284,18 +1284,18 @@
     <div class="dialog-body">
       <p id="agent-credential-copy" class="muted"></p>
       <div class="code-box">
-        <label for="agent-credential-value">Agent 凭证</label>
+        <label for="agent-credential-value">授权交接码</label>
         <textarea id="agent-credential-value" readonly
           spellcheck="false"></textarea>
       </div>
       <p class="muted">
-        关闭后页面不再显示它。请把凭证放进 Agent 自己的受保护凭证存储，
-        不要写入仓库、聊天或日志。
+        对方用这个码兑换授权码后，页面不再显示它。授权码应放进 Agent
+        自己的受保护凭证存储，不要写入仓库、聊天或日志。
       </p>
       <div class="dialog-actions">
         <button id="agent-credential-copy-button"
           class="button secondary" type="button">
-          复制凭证
+          复制授权交接码
         </button>
         <button id="agent-credential-done" class="button" type="button">
           我已保存
@@ -1307,7 +1307,7 @@
   <dialog id="code-dialog">
     <div class="dialog-head">
       <div>
-        <div class="subtitle">只显示一次</div>
+        <div class="subtitle">授权交接码 · 只显示一次</div>
         <h2>交接码已生成</h2>
       </div>
       <button id="code-close" class="close" type="button" aria-label="关闭">
@@ -1344,7 +1344,6 @@
       rotation: null,
       standbyKey: null,
       handoffKeyId: null,
-      handoffAgent: null,
       issuedCode: null,
       issuedAgentCredential: null,
       editingGroup: null,
@@ -1789,36 +1788,6 @@
       }[String(source)] || "尚未配置";
     }
 
-    function agentCanIssueHandoff(agent) {
-      return agent.status === "active" && (agent.rules || []).some(
-        rule => (rule.allowed_actions || []).includes("handoff_issue")
-      );
-    }
-
-    function agentAuthorizedKeys(agent) {
-      const summary = state.summary || {};
-      const groups = summary.groups || [];
-      const keys = new Map();
-      const addKey = key => {
-        if (key?.key_id && key.available !== false) keys.set(key.key_id, key);
-      };
-      for (const rule of agent.rules || []) {
-        const actions = rule.allowed_actions || [];
-        if (!actions.includes("handoff_issue")) continue;
-        if (rule.scope_type === "all") {
-          (summary.keys || []).forEach(addKey);
-        } else if (rule.scope_type === "group") {
-          const group = groups.find(candidate => candidate.name === rule.scope_value);
-          (group?.keys || []).forEach(addKey);
-        } else if (rule.scope_type === "provider") {
-          (summary.keys || []).forEach(key => {
-            if (String(key.provider).toLowerCase() === String(rule.scope_value).toLowerCase()) addKey(key);
-          });
-        }
-      }
-      return [...keys.values()];
-    }
-
     function renderAccessControls(summary) {
       const groups = summary.groups || [];
       const agents = summary.agents || [];
@@ -1903,7 +1872,7 @@
       elements.agentClearButton.disabled = !agents.length;
 
       const pendingEnrollments = enrollments.filter(
-        item => item.status === "pending"
+        item => item.status === "created" || item.status === "pending"
       );
       elements.agentEnrollmentEmpty.classList.toggle(
         "hidden",
@@ -1917,10 +1886,16 @@
               <div class="muted small">
                 ${escapeHtml(item.group_name || item.scope_value)} ·
                 ${escapeHtml(item.allowed_actions.join(", "))} ·
-                到期 ${escapeHtml(formatDate(item.expires_at))}
+                ${item.receive_code_issued
+                  ? `交接码到期 ${escapeHtml(formatDate(item.code_expires_at))}`
+                  : "授权交接码未生成"}
               </div>
             </div>
-            <span class="status">待领取</span>
+            <span class="status">${item.receive_code_issued ? "可兑换" : "待生成"}</span>
+            <button class="button ghost" type="button"
+              data-issue-enrollment-code="${escapeHtml(item.enrollment_id)}">
+              生成授权交接码
+            </button>
             <button class="button ghost" type="button"
               data-revoke-enrollment="${escapeHtml(item.enrollment_id)}">
               作废
@@ -1928,13 +1903,23 @@
           </div>
         </div>
       `).join("");
-      elements.agentEnrollmentList
-        .querySelectorAll("button[data-revoke-enrollment]")
-        .forEach(button => {
-          button.addEventListener("click", () => {
-            revokeAgentEnrollment(button.dataset.revokeEnrollment);
-          });
-        });
+      elements.agentEnrollmentList.addEventListener("click", event => {
+        const issueButton = event.target.closest(
+          "button[data-issue-enrollment-code]"
+        );
+        if (issueButton) {
+          const item = pendingEnrollments.find(
+            candidate =>
+              candidate.enrollment_id === issueButton.dataset.issueEnrollmentCode
+          );
+          if (item) issueEnrollmentReceiveCode(item);
+          return;
+        }
+        const revokeButton = event.target.closest(
+          "button[data-revoke-enrollment]"
+        );
+        if (revokeButton) revokeAgentEnrollment(revokeButton.dataset.revokeEnrollment);
+      });
 
       elements.agentEmpty.classList.toggle(
         "hidden",
@@ -1953,10 +1938,10 @@
             <span class="status ${agent.status === "active" ? "ok" : "bad"}">
               ${agent.status === "active" ? "可授权" : "已撤销"}
             </span>
-            ${agentCanIssueHandoff(agent) ? `
+            ${agent.status === "active" ? `
               <button class="button ghost" type="button"
-                data-agent-issue-handoff="${escapeHtml(agent.name)}">
-                签发交接码
+                data-agent-credential-handoff="${escapeHtml(agent.name)}">
+                生成授权交接码
               </button>
             ` : ""}
           </div>
@@ -2377,32 +2362,23 @@
       }
       state.busy = true;
       elements.agentRegisterButton.disabled = true;
-      elements.agentRegisterButton.textContent = "正在生成接收码…";
-      setMessage(
-        elements.agentRegisterMessage,
-        "正在生成本机 Agent 接收码。"
-      );
+      elements.agentRegisterButton.textContent = "正在创建…";
+      setMessage(elements.agentRegisterMessage, "正在创建 Agent 用户和授权。");
       try {
         const result = await api("/api/agents/enrollments", {
           method: "POST",
           body: {
             agent_name: name,
             group_name: groupName,
-            allowed_actions: actions,
-            ttl_seconds: 600
+            allowed_actions: actions
           }
         });
-        state.issuedAgentCredential = result.receive_code;
-        elements.agentCredentialCopy.textContent =
-          `${result.enrollment.agent_name} 的接收码只显示一次，10 分钟内有效。`;
-        elements.agentCredentialValue.value = result.receive_code;
         elements.agentName.value = "";
         setMessage(
           elements.agentRegisterMessage,
-          "接收码已生成，请让 Agent 用受保护输入兑换。",
+          "Agent 用户已创建。随时可以在列表中生成授权交接码。",
           "success"
         );
-        elements.agentCredentialDialog.showModal();
         await loadSummary();
       } catch (error) {
         if (error.status === 401) showUnauthenticated();
@@ -2416,7 +2392,56 @@
       } finally {
         state.busy = false;
         elements.agentRegisterButton.disabled = false;
-        elements.agentRegisterButton.textContent = "生成接收码";
+        elements.agentRegisterButton.textContent = "创建 Agent 用户";
+      }
+    }
+
+    function showAuthorizationReceiveCode(name, code) {
+      state.issuedAgentCredential = code;
+      elements.agentCredentialCopy.textContent =
+        `${name} 的授权交接码只显示一次。对方兑换后，旧授权码会立即失效。`;
+      elements.agentCredentialValue.value = code;
+      elements.agentCredentialDialog.showModal();
+    }
+
+    async function issueEnrollmentReceiveCode(item) {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        const result = await api("/api/agents/enrollments/receive-code", {
+          method: "POST",
+          body: { enrollment_id: item.enrollment_id, ttl_seconds: 600 }
+        });
+        showToast("授权交接码已生成");
+        await loadSummary();
+        showAuthorizationReceiveCode(
+          result.enrollment.agent_name,
+          result.receive_code
+        );
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else showToast(error.message, true);
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    async function issueAgentCredentialHandoff(agent) {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        const result = await api("/api/agents/credentials/handoff", {
+          method: "POST",
+          body: { agent_name: agent.name, ttl_seconds: 600 }
+        });
+        showToast("授权交接码已生成；兑换后旧授权码失效");
+        await loadSummary();
+        showAuthorizationReceiveCode(agent.name, result.receive_code);
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else showToast(error.message, true);
+      } finally {
+        state.busy = false;
       }
     }
 
@@ -2451,14 +2476,14 @@
 
     async function revokeAgentEnrollment(enrollmentId) {
       if (!enrollmentId || state.busy) return;
-      if (!window.confirm("作废这个待领取接收码？")) return;
+      if (!window.confirm("作废这个待交接 Agent？")) return;
       state.busy = true;
       try {
         await api("/api/agents/enrollments/revoke", {
           method: "POST",
           body: { enrollment_id: enrollmentId }
         });
-        showToast("接收码已作废");
+        showToast("待交接记录已作废");
         await loadSummary();
       } catch (error) {
         if (error.status === 401) showUnauthenticated();
@@ -2612,35 +2637,6 @@
       }
     }
 
-    function openAgentHandoffIssueDialog(agent) {
-      if (state.busy) return;
-      const keys = agentAuthorizedKeys(agent);
-      state.handoffAgent = agent;
-      state.handoffKeyId = keys[0]?.key_id || "";
-      elements.handoffKey.innerHTML = keys.length
-        ? keys.map(key => `
-            <option value="${escapeHtml(key.key_id)}"
-              ${key.key_id === state.handoffKeyId ? "selected" : ""}>
-              ${escapeHtml(key.key_name)} · ${escapeHtml(key.provider)}
-            </option>
-          `).join("")
-        : `<option value="">没有可签发的授权 Key</option>`;
-      elements.handoffDialogTitle.textContent = `以 ${agent.name} 签发交接码`;
-      elements.handoffDescription.value = "";
-      elements.handoffTtl.value = "30m";
-      elements.handoffSubmit.disabled = !keys.length;
-      elements.handoffSubmit.textContent = "生成交接码";
-      setMessage(
-        elements.handoffMessage,
-        keys.length
-          ? "生成后明文只显示一次。"
-          : "这个 Agent 的授权组里没有可用 Key。",
-        keys.length ? undefined : "error"
-      );
-      elements.handoffDialog.showModal();
-      if (keys.length) elements.handoffDescription.focus();
-    }
-
     async function addKey(event) {
       event.preventDefault();
       if (state.busy) return;
@@ -2791,7 +2787,6 @@
     }
 
     function openHandoffDialog(item, keyId = null) {
-      state.handoffAgent = null;
       state.handoffKeyId = keyId || item.key_id;
       const keys = state.summary ? state.summary.keys : [];
       elements.handoffKey.innerHTML = keys.map(key => `
@@ -2824,23 +2819,18 @@
       elements.handoffSubmit.textContent = "正在生成…";
       setMessage(elements.handoffMessage, "正在创建只绑定一个 Key 的交接码。");
       try {
-        const agent = state.handoffAgent;
-        const result = await api(agent ? "/api/agents/handoffs/issue" : "/api/handoffs", {
+        const result = await api("/api/handoffs", {
           method: "POST",
           body: {
-            ...(agent ? { agent_name: agent.name } : {}),
             selector: elements.handoffKey.value,
             description,
             ttl: elements.handoffTtl.value
           }
         });
         state.issuedCode = result.code;
-        state.handoffAgent = null;
-        elements.handoffDialog.close();
+          elements.handoffDialog.close();
         elements.handoffDescription.value = "";
-        elements.codeDescription.textContent = agent
-          ? `${agent.name} 签发 · ${description}`
-          : description;
+        elements.codeDescription.textContent = description;
         elements.codeValue.value = result.code;
         elements.codeDialog.showModal();
         await loadSummary();
@@ -3041,12 +3031,14 @@
       closeAgentCredentialDialog();
     });
     elements.agentList.addEventListener("click", event => {
-      const button = event.target.closest("button[data-agent-issue-handoff]");
+      const button = event.target.closest(
+        "button[data-agent-credential-handoff]"
+      );
       if (!button) return;
       const agent = (state.summary?.agents || []).find(
-        candidate => candidate.name === button.dataset.agentIssueHandoff
+        candidate => candidate.name === button.dataset.agentCredentialHandoff
       );
-      if (agent) openAgentHandoffIssueDialog(agent);
+      if (agent) issueAgentCredentialHandoff(agent);
     });
     elements.keyEditForm.addEventListener("submit", updateKeyMetadata);
     elements.keyEditCancel.addEventListener("click", closeKeyEditDialog);
@@ -3114,22 +3106,19 @@
     elements.handoffForm.addEventListener("submit", issueHandoff);
     elements.handoffCancel.addEventListener("click", () => {
       if (!state.busy) {
-        state.handoffAgent = null;
-        elements.handoffDialog.close();
+          elements.handoffDialog.close();
       }
     });
     elements.handoffClose.addEventListener("click", () => {
       if (!state.busy) {
-        state.handoffAgent = null;
-        elements.handoffDialog.close();
+          elements.handoffDialog.close();
       }
     });
     elements.handoffDialog.addEventListener("cancel", event => {
       if (state.busy) {
         event.preventDefault();
       } else {
-        state.handoffAgent = null;
-      }
+        }
     });
     elements.codeCopy.addEventListener("click", copyHandoffCode);
     elements.codeDone.addEventListener("click", closeCodeDialog);

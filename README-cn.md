@@ -27,10 +27,10 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
   OpenRouter 自动轮换和带说明的交接码
 
 未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
-管理 Key、跨 Provider 的命名 Key 组、短时接收码，以及 Key 名称/备注/环境变量
-编辑，也可以让有 `handoff_issue` 权限的 Agent 从页面签发范围受限的交接码。
-交接码明文仍然只在生成时显示一次。OpenRouter 轮换仍需在页面手动确认，
-没有后台定时任务。
+管理 Key、跨 Provider 的命名 Key 组、按需生成的 Agent 授权交接码，以及
+Key 名称/备注/环境变量编辑。授权交接码用来兑换 Agent 用户自己的授权码，
+不是直接交接某把 API Key。OpenRouter 轮换仍需在页面手动确认，没有后台
+定时任务。
 
 `0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
@@ -139,10 +139,9 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 子进程可以消费 Key 时优先使用 `exec`。只有调用方确实需要在内存中获得内容
 时才使用 `get`。
 
-`0.4.0` source candidate 的页面也可以创建命名组、跨 Provider 勾选 Key，并把
-整组授权给一个待领取 Agent。页面只显示一次接收码；Agent 用 `agents redeem`
-兑换后，凭证只写入专用文件描述符。Agent 仍只提交自己的凭证和精确 Key
-selector。组成员更新后，下一次请求立即生效；删除组会同时撤销指向该组的授权。
+`0.4.0` source candidate 的页面可以先创建命名组、跨 Provider 勾选 Key，再创建
+Agent 用户并绑定整组授权。授权交接码创建后随时生成；Agent 用 `agents redeem`
+兑换，新授权码只写入专用文件描述符。对已有 Agent 生成时，兑换会轮换旧授权码。
 
 ## 单 Key Handoff
 
@@ -242,7 +241,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 191 tests。剩余工作和顺序见
+当前基线为 190 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

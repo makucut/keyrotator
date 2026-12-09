@@ -1305,141 +1305,32 @@ class OperatorHTTPTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNotNone(preserved)
 
-    def test_agent_handoff_uses_policy_and_shows_code_once(
+    def test_agent_authorization_handoff_is_on_demand_and_rotates(
         self,
     ) -> None:
+        self.clock.current = datetime.now(UTC)
         cookie = self.login_cookie()
         alpha = self.service.add_key(
             self.token,
-            key_name="agent-handoff-alpha",
+            key_name="auth-handoff-alpha",
             provider_id="alpha-provider",
-            secret_value="handoff-" + "a" * 32,
-            env_var="AGENT_HANDOFF_KEY",
-            due_in_days=30,
-        )
-        status, _headers, body = self.request(
-            "POST",
-            "/api/groups",
-            body={
-                "name": "agent-handoff",
-                "key_ids": [alpha["key"]["key_id"]],
-            },
-            cookie=cookie,
-        )
-        self.assertEqual(status, 200)
-
-        status, _headers, body = self.request(
-            "POST",
-            "/api/agents/register",
-            body={"name": "handoff-issuer"},
-            cookie=cookie,
-        )
-        self.assertEqual(status, 201)
-        credential = json.loads(body)["credential"]
-        status, _headers, _body = self.request(
-            "POST",
-            "/api/agents/authorize",
-            body={
-                "agent_name": "handoff-issuer",
-                "group_name": "agent-handoff",
-                "allowed_actions": ["handoff_issue"],
-            },
-            cookie=cookie,
-        )
-        self.assertEqual(status, 200)
-
-        status, _headers, body = self.request(
-            "POST",
-            "/api/agents/handoffs/issue",
-            body={
-                "agent_name": "handoff-issuer",
-                "selector": "agent-handoff-alpha",
-                "description": "由 Agent 权限签发的短期交接码",
-                "ttl": "30m",
-            },
-            cookie=cookie,
-        )
-        self.assertEqual(status, 201, body)
-        result = json.loads(body)
-        code = result["code"]
-        self.assertTrue(code.startswith("krh1."))
-        self.assertEqual(result["agent"]["name"], "handoff-issuer")
-        self.assertEqual(
-            result["handoff_code"]["description"],
-            "由 Agent 权限签发的短期交接码",
-        )
-        self.assertEqual(result["handoff_code"]["issuer"]["type"], "agent")
-        self.assertNotIn(code.encode(), self.database.read_bytes())
-
-        authorizer = Authorizer(self.database)
-        identity = authorizer.authenticate_agent(credential)
-        self.assertEqual(
-            result["handoff_code"]["issuer"]["id"],
-            identity.agent_id,
-        )
-
-        summary = self.service.summary(self.token)
-        self.assertNotIn(code, json.dumps(summary))
-        self.assertEqual(summary["handoff_codes"][0]["status"], "active")
-
-        status, _headers, body = self.request(
-            "POST",
-            "/api/agents/register",
-            body={"name": "handoff-denied"},
-            cookie=cookie,
-        )
-        self.assertEqual(status, 201)
-        status, _headers, _body = self.request(
-            "POST",
-            "/api/agents/authorize",
-            body={
-                "agent_name": "handoff-denied",
-                "group_name": "agent-handoff",
-                "allowed_actions": ["exec"],
-            },
-            cookie=cookie,
-        )
-        self.assertEqual(status, 200)
-        status, _headers, body = self.request(
-            "POST",
-            "/api/agents/handoffs/issue",
-            body={
-                "agent_name": "handoff-denied",
-                "selector": "agent-handoff-alpha",
-                "description": "没有 handoff_issue 权限",
-                "ttl": "30m",
-            },
-            cookie=cookie,
-        )
-        self.assertEqual(status, 400)
-        self.assertIn("KEY_NOT_AVAILABLE", body)
-
-    def test_agent_receive_code_issue_redeem_and_rollback(
-        self,
-    ) -> None:
-        cookie = self.login_cookie()
-        alpha = self.service.add_key(
-            self.token,
-            key_name="receive-alpha",
-            provider_id="alpha-provider",
-            secret_value="alpha-" + "a" * 32,
-            env_var="RECEIVE_ALPHA_KEY",
+            secret_value="auth-" + "a" * 32,
+            env_var="AUTH_HANDOFF_KEY",
             due_in_days=30,
         )
         beta = self.service.add_key(
             self.token,
-            key_name="receive-beta",
+            key_name="auth-handoff-beta",
             provider_id="beta-provider",
-            secret_value="beta-" + "b" * 32,
-            env_var="RECEIVE_BETA_KEY",
+            secret_value="auth-" + "b" * 32,
+            env_var="AUTH_HANDOFF_BETA_KEY",
             due_in_days=30,
         )
-
         status, _headers, body = self.request(
             "POST",
             "/api/groups",
             body={
-                "name": "receive-group",
+                "name": "auth-handoff",
                 "key_ids": [
                     alpha["key"]["key_id"],
                     beta["key"]["key_id"],
@@ -1448,69 +1339,34 @@ class OperatorHTTPTests(unittest.TestCase):
             cookie=cookie,
         )
         self.assertEqual(status, 200)
+
         status, _headers, body = self.request(
             "POST",
             "/api/agents/enrollments",
             body={
-                "agent_name": "receive-worker",
-                "group_name": "receive-group",
-                "allowed_actions": ["inventory", "exec"],
-                "ttl_seconds": 86400,
+                "agent_name": "auth-worker",
+                "group_name": "auth-handoff",
+                "allowed_actions": ["inventory", "get", "exec"],
             },
             cookie=cookie,
         )
         self.assertEqual(status, 201, body)
-        issued = json.loads(body)
-        receive_code = issued["receive_code"]
-        enrollment_id = issued["enrollment"]["enrollment_id"]
-        self.assertNotIn(receive_code.encode(), self.database.read_bytes())
-        self.assertEqual(issued["enrollment"]["status"], "pending")
+        created = json.loads(body)
+        enrollment_id = created["enrollment"]["enrollment_id"]
+        self.assertNotIn("receive_code", created)
+        self.assertEqual(created["enrollment"]["status"], "created")
+        self.assertFalse(created["enrollment"]["receive_code_issued"])
 
-        status, _headers, summary_body = self.request(
-            "GET",
-            "/api/summary",
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/enrollments/receive-code",
+            body={"enrollment_id": enrollment_id, "ttl_seconds": 600},
             cookie=cookie,
         )
-        self.assertEqual(status, 200)
-        self.assertNotIn(receive_code, summary_body)
-        summary = json.loads(summary_body)
-        self.assertEqual(summary["agent_enrollments"][0]["status"], "pending")
-
-        broken_read, broken_write = os.pipe()
-        os.close(broken_read)
-        try:
-            code = run_agents_command(
-                [
-                    "redeem",
-                    "--receive-code-stdin",
-                    "--credential-fd",
-                    str(broken_write),
-                    "--db",
-                    str(self.database),
-                    "--json",
-                ],
-                prog="keyrotator",
-                stdin=io.StringIO(receive_code + "\n"),
-            )
-        finally:
-            os.close(broken_write)
-        self.assertEqual(code, 1)
-        with database_connection(
-            self.database,
-            read_only=True,
-        ) as connection:
-            pending_count = connection.execute(
-                """
-                SELECT COUNT(*)
-                FROM agent_enrollments
-                WHERE enrollment_id = ? AND redeemed_at IS NULL
-                """,
-                (enrollment_id,),
-            ).fetchone()[0]
-            agent_count = connection.execute(
-                "SELECT COUNT(*) FROM agents WHERE name = 'receive-worker'"
-            ).fetchone()[0]
-        self.assertEqual((pending_count, agent_count), (1, 0))
+        self.assertEqual(status, 201, body)
+        receive_code = json.loads(body)["receive_code"]
+        self.assertTrue(receive_code.startswith("kre1."))
+        self.assertNotIn(receive_code.encode(), self.database.read_bytes())
 
         read_fd, write_fd = os.pipe()
         try:
@@ -1530,38 +1386,96 @@ class OperatorHTTPTests(unittest.TestCase):
         finally:
             os.close(write_fd)
         try:
-            credential = os.read(read_fd, 4096).decode("ascii").strip()
+            first_credential = (
+                os.read(read_fd, 4096).decode("ascii").strip()
+            )
         finally:
             os.close(read_fd)
         self.assertEqual(code, 0)
-
         authorizer = Authorizer(self.database)
-        identity = authorizer.authenticate_agent(credential)
-        inventory = authorizer.inventory(identity)
-        self.assertEqual(inventory["count"], 2)
+        identity = authorizer.authenticate_agent(first_credential)
+        self.assertEqual(authorizer.inventory(identity)["count"], 2)
 
-        code = run_agents_command(
-            [
-                "redeem",
-                "--receive-code-stdin",
-                "--credential-fd",
-                "3",
-                "--db",
-                str(self.database),
-                "--json",
-            ],
-            prog="keyrotator",
-            stdin=io.StringIO(receive_code + "\n"),
-        )
-        self.assertEqual(code, 1)
-
-        status, _headers, _body = self.request(
+        status, _headers, body = self.request(
             "POST",
-            "/api/agents/enrollments/revoke",
-            body={"enrollment_id": enrollment_id},
+            "/api/agents/credentials/handoff",
+            body={"agent_name": "auth-worker", "ttl_seconds": 600},
             cookie=cookie,
         )
-        self.assertEqual(status, 400)
+        self.assertEqual(status, 201, body)
+        handoff_code = json.loads(body)["receive_code"]
+        self.assertTrue(handoff_code.startswith("kre1."))
+
+        broken_read, broken_write = os.pipe()
+        os.close(broken_read)
+        try:
+            code = run_agents_command(
+                [
+                    "redeem",
+                    "--receive-code-stdin",
+                    "--credential-fd",
+                    str(broken_write),
+                    "--db",
+                    str(self.database),
+                    "--json",
+                ],
+                prog="keyrotator",
+                stdin=io.StringIO(handoff_code + "\n"),
+            )
+        finally:
+            os.close(broken_write)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            authorizer.authenticate_agent(first_credential).agent_id,
+            identity.agent_id,
+        )
+
+        read_fd, write_fd = os.pipe()
+        try:
+            code = run_agents_command(
+                [
+                    "redeem",
+                    "--receive-code-stdin",
+                    "--credential-fd",
+                    str(write_fd),
+                    "--db",
+                    str(self.database),
+                    "--json",
+                ],
+                prog="keyrotator",
+                stdin=io.StringIO(handoff_code + "\n"),
+            )
+        finally:
+            os.close(write_fd)
+        try:
+            second_credential = (
+                os.read(read_fd, 4096).decode("ascii").strip()
+            )
+        finally:
+            os.close(read_fd)
+        self.assertEqual(code, 0)
+        self.assertNotEqual(second_credential, first_credential)
+        with self.assertRaises(Exception):
+            authorizer.authenticate_agent(first_credential)
+        rotated_identity = authorizer.authenticate_agent(second_credential)
+        inventory = authorizer.inventory(rotated_identity)
+        self.assertEqual(inventory["count"], 2)
+
+        summary = self.service.summary(self.token)
+        self.assertNotIn(handoff_code, json.dumps(summary))
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            redeemed = connection.execute(
+                """
+                SELECT redeemed_at
+                FROM agent_authorization_codes
+                WHERE receive_code_hash = ?
+                """,
+                (hashlib.sha256(handoff_code.encode("ascii")).hexdigest(),),
+            ).fetchone()
+        self.assertIsNotNone(redeemed["redeemed_at"])
 
     def test_host_header_and_request_size_are_rejected(self) -> None:
         connection = http.client.HTTPConnection(

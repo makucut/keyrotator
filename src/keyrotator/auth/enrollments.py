@@ -24,6 +24,7 @@ from keyrotator.state.agents import (
     _agent_from_row,
     _audit,
     _insert_policy_rule,
+    _rule_from_row,
 )
 from keyrotator.state.db import database_connection
 from keyrotator.state.migrate import default_database_path, initialize_database
@@ -94,7 +95,7 @@ class AgentEnrollmentRecord:
 @dataclass(frozen=True)
 class IssuedAgentEnrollment:
     enrollment: AgentEnrollmentRecord
-    receive_code: str
+    receive_code: str | None = None
 
     def __repr__(self) -> str:
         return (
@@ -182,6 +183,7 @@ class AgentEnrollmentService:
         scope_value: str,
         allowed_actions: Iterable[str],
         ttl_seconds: int = DEFAULT_ENROLLMENT_TTL_SECONDS,
+        issue_receive_code: bool = False,
     ) -> IssuedAgentEnrollment:
         name = agent_name.strip()
         if _AGENT_NAME_PATTERN.fullmatch(name) is None:
@@ -208,7 +210,16 @@ class AgentEnrollmentService:
         rule = rules[0]
         occurred_at = self.now()
         enrollment_id = f"enroll-{secrets.token_hex(8)}"
-        receive_code = RECEIVE_CODE_PREFIX + secrets.token_urlsafe(32)
+        receive_code = (
+            RECEIVE_CODE_PREFIX + secrets.token_urlsafe(32)
+            if issue_receive_code
+            else None
+        )
+        receive_code_hash = (
+            _code_hash(receive_code)
+            if receive_code is not None
+            else _code_hash(secrets.token_urlsafe(32))
+        )
         initialize_database(self.database_path)
         with database_connection(self.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -240,7 +251,7 @@ class AgentEnrollmentService:
                     """,
                     (
                         enrollment_id,
-                        _code_hash(receive_code),
+                        receive_code_hash,
                         name,
                         rule.scope_type,
                         rule.scope_value,
@@ -271,6 +282,191 @@ class AgentEnrollmentService:
         row = self._row(enrollment_id)
         return IssuedAgentEnrollment(
             enrollment=_record_from_row(row),
+            receive_code=receive_code,
+        )
+
+    def _validate_ttl(self, ttl_seconds: int) -> None:
+        if ttl_seconds < MIN_ENROLLMENT_TTL_SECONDS or ttl_seconds > MAX_ENROLLMENT_TTL_SECONDS:
+            raise AgentEnrollmentInvalidError(
+                "authorization handoff code lifetime must be 1 minute to 24 hours"
+            )
+
+    def _material(self, agent_id: str) -> GeneratedAgentCredential:
+        if self._credential_factory is not None:
+            return self._credential_factory(agent_id)
+        from keyrotator.auth.credentials import generate_agent_credential
+
+        return generate_agent_credential(agent_id)
+
+    def issue_receive_code(
+        self,
+        *,
+        enrollment_id: str,
+        ttl_seconds: int = DEFAULT_ENROLLMENT_TTL_SECONDS,
+    ) -> IssuedAgentEnrollment:
+        self._validate_ttl(ttl_seconds)
+        current = self.now()
+        occurred_at = _timestamp(current)
+        expires_at = _timestamp(current + timedelta(seconds=ttl_seconds))
+        receive_code = RECEIVE_CODE_PREFIX + secrets.token_urlsafe(32)
+        initialize_database(self.database_path)
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                row = connection.execute(
+                    """
+                    SELECT redeemed_at, revoked_at
+                    FROM agent_enrollments
+                    WHERE enrollment_id = ?
+                    """,
+                    (enrollment_id,),
+                ).fetchone()
+                if row is None:
+                    raise AgentEnrollmentInvalidError(
+                        "the agent enrollment does not exist"
+                    )
+                if row["redeemed_at"] is not None:
+                    raise AgentEnrollmentUsedError(
+                        "a redeemed enrollment cannot issue another code"
+                    )
+                if row["revoked_at"] is not None:
+                    raise AgentEnrollmentInvalidError(
+                        "a revoked enrollment cannot issue a code"
+                    )
+                connection.execute(
+                    """
+                    UPDATE agent_enrollments
+                    SET receive_code_hash = ?, expires_at = ?
+                    WHERE enrollment_id = ?
+                      AND redeemed_at IS NULL
+                      AND revoked_at IS NULL
+                    """,
+                    (_code_hash(receive_code), expires_at, enrollment_id),
+                )
+                _audit(
+                    connection,
+                    occurred_at=occurred_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="agents.enrollment.receive_code.issue",
+                    result="success",
+                    metadata={"enrollment_id": enrollment_id},
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return IssuedAgentEnrollment(
+            enrollment=self._row_record(enrollment_id),
+            receive_code=receive_code,
+        )
+
+    def issue_agent_credential_handoff(
+        self,
+        *,
+        agent_name: str,
+        ttl_seconds: int = DEFAULT_ENROLLMENT_TTL_SECONDS,
+    ) -> IssuedAgentEnrollment:
+        self._validate_ttl(ttl_seconds)
+        name = agent_name.strip()
+        current = self.now()
+        occurred_at = _timestamp(current)
+        expires_at = _timestamp(current + timedelta(seconds=ttl_seconds))
+        receive_code = RECEIVE_CODE_PREFIX + secrets.token_urlsafe(32)
+        initialize_database(self.database_path)
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                agent = connection.execute(
+                    """
+                    SELECT agent_id, name, status
+                    FROM agents
+                    WHERE name = ?
+                    """,
+                    (name,),
+                ).fetchone()
+                if agent is None:
+                    raise AgentEnrollmentInvalidError(
+                        "the selected agent does not exist"
+                    )
+                if str(agent["status"]) != "active":
+                    raise AgentEnrollmentInvalidError(
+                        "the selected agent is not active"
+                    )
+                agent_id = str(agent["agent_id"])
+                rule_row = connection.execute(
+                    """
+                    SELECT policy_id, agent_id, scope_type, scope_value,
+                           allowed_actions, created_at, created_by
+                    FROM agent_policy_rules
+                    WHERE agent_id = ?
+                    ORDER BY created_at, policy_id
+                    LIMIT 1
+                    """,
+                    (agent_id,),
+                ).fetchone()
+                if rule_row is None:
+                    raise AgentEnrollmentInvalidError(
+                        "the selected agent has no authorization policy"
+                    )
+                rule = _rule_from_row(rule_row)
+                connection.execute(
+                    """
+                    UPDATE agent_authorization_codes
+                    SET revoked_at = ?
+                    WHERE agent_id = ?
+                      AND redeemed_at IS NULL
+                      AND revoked_at IS NULL
+                    """,
+                    (occurred_at, agent_id),
+                )
+                code_id = f"authcode-{secrets.token_hex(8)}"
+                connection.execute(
+                    """
+                    INSERT INTO agent_authorization_codes (
+                        code_id, receive_code_hash, agent_id,
+                        created_at, expires_at
+                    )
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        code_id,
+                        _code_hash(receive_code),
+                        agent_id,
+                        occurred_at,
+                        expires_at,
+                    ),
+                )
+                _audit(
+                    connection,
+                    occurred_at=occurred_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="agents.authorization_handoff.issue",
+                    result="success",
+                    metadata={
+                        "code_id": code_id,
+                        "agent_id": agent_id,
+                    },
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+            record = AgentEnrollmentRecord(
+                enrollment_id=code_id,
+                agent_name=str(agent["name"]),
+                scope_type=rule.scope_type,
+                scope_value=rule.scope_value,
+                allowed_actions=rule.allowed_actions,
+                created_at=occurred_at,
+                expires_at=expires_at,
+                redeemed_at=None,
+                revoked_at=None,
+                redeemed_agent_id=None,
+            )
+        return IssuedAgentEnrollment(
+            enrollment=record,
             receive_code=receive_code,
         )
 
@@ -367,6 +563,102 @@ class AgentEnrollmentService:
         with database_connection(self.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
+                handoff_row = connection.execute(
+                    """
+                    SELECT code_id, agent_id, expires_at, redeemed_at,
+                           revoked_at
+                    FROM agent_authorization_codes
+                    WHERE receive_code_hash = ?
+                    """,
+                    (_code_hash(code),),
+                ).fetchone()
+                if handoff_row is not None:
+                    if handoff_row["redeemed_at"] is not None:
+                        raise AgentEnrollmentUsedError(
+                            "the agent receive code has already been used"
+                        )
+                    if handoff_row["revoked_at"] is not None:
+                        raise AgentEnrollmentUsedError(
+                            "the agent receive code has been revoked"
+                        )
+                    if current >= _parse_timestamp(
+                        str(handoff_row["expires_at"])
+                    ):
+                        raise AgentEnrollmentExpiredError(
+                            "the agent receive code has expired"
+                        )
+                    agent_id = str(handoff_row["agent_id"])
+                    agent_row = connection.execute(
+                        """
+                        SELECT status FROM agents
+                        WHERE agent_id = ?
+                        """,
+                        (agent_id,),
+                    ).fetchone()
+                    if agent_row is None or str(agent_row["status"]) != "active":
+                        raise AgentEnrollmentInvalidError(
+                            "the target agent is not active"
+                        )
+                    material = self._material(agent_id)
+                    policy_rows = connection.execute(
+                        """
+                        SELECT policy_id, agent_id, scope_type, scope_value,
+                               allowed_actions, created_at, created_by
+                        FROM agent_policy_rules
+                        WHERE agent_id = ?
+                        ORDER BY created_at, policy_id
+                        """,
+                        (agent_id,),
+                    ).fetchall()
+                    stored_rules = tuple(
+                        _rule_from_row(policy_row)
+                        for policy_row in policy_rows
+                    )
+                    connection.execute(
+                        """
+                        UPDATE agents
+                        SET credential_salt = ?, credential_hash = ?,
+                            rotated_at = ?
+                        WHERE agent_id = ?
+                        """,
+                        (
+                            material.salt,
+                            material.credential_hash,
+                            occurred_at,
+                            agent_id,
+                        ),
+                    )
+                    connection.execute(
+                        """
+                        UPDATE agent_authorization_codes
+                        SET redeemed_at = ?
+                        WHERE code_id = ?
+                          AND redeemed_at IS NULL
+                          AND revoked_at IS NULL
+                        """,
+                        (occurred_at, str(handoff_row["code_id"])),
+                    )
+                    _audit(
+                        connection,
+                        occurred_at=occurred_at,
+                        actor_type="agent",
+                        actor_id=agent_id,
+                        action="agents.authorization_handoff.redeem",
+                        result="success",
+                        metadata={
+                            "code_id": str(handoff_row["code_id"]),
+                            "agent_id": agent_id,
+                        },
+                    )
+                    if credential_sink is not None:
+                        credential_sink(material.credential)
+                    connection.commit()
+                    agent = self._agent(agent_id)
+                    return IssuedAgentCredential(
+                        credential=material.credential,
+                        agent=agent,
+                        rules=stored_rules,
+                    )
                 row = connection.execute(
                     """
                     SELECT enrollment_id, receive_code_hash, agent_name,

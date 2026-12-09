@@ -560,6 +560,21 @@ class LocalOperatorService:
             item = record.metadata(now=self.now())
             item["description"] = record.description
             handoff_codes.append(item)
+        with database_connection(
+            self.database_path,
+            read_only=True,
+        ) as connection:
+            issued_enrollment_ids = {
+                str(row["enrollment_id"])
+                for row in connection.execute(
+                    """
+                    SELECT enrollment_id
+                    FROM agent_authorization_codes
+                    WHERE enrollment_id IS NOT NULL
+                      AND revoked_at IS NULL
+                    """
+                ).fetchall()
+            }
         return {
             "ok": True,
             "version": "operator-page.v1",
@@ -581,12 +596,23 @@ class LocalOperatorService:
             "groups": self.group_service.list_groups(),
             "agents": self.group_service.list_agents(),
             "agent_enrollments": [
-                {
-                    **enrollment.metadata(now=self.now()),
-                    "group_name": self._public_group_name(
-                        enrollment.scope_value
-                    ),
-                }
+                (
+                    lambda item, receive_code_issued: {
+                        **item,
+                        "group_name": self._public_group_name(
+                            enrollment.scope_value
+                        ),
+                        "receive_code_issued": receive_code_issued,
+                        "status": (
+                            "created"
+                            if not receive_code_issued
+                            else item["status"]
+                        ),
+                    }
+                )(
+                    enrollment.metadata(now=self.now()),
+                    enrollment.enrollment_id in issued_enrollment_ids,
+                )
                 for enrollment in self.enrollment_service.list()
             ],
             "handoff_codes": handoff_codes,
@@ -784,14 +810,12 @@ class LocalOperatorService:
         agent_name: object,
         group_name: object,
         allowed_actions: object,
-        ttl_seconds: object = 600,
     ) -> dict[str, object]:
         self._require_session(token)
         if (
             not isinstance(agent_name, str)
             or not isinstance(group_name, str)
             or not isinstance(allowed_actions, list)
-            or not isinstance(ttl_seconds, int)
         ):
             raise OperatorInputInvalidError("agent enrollment input is invalid")
         clean_group = group_name.strip()
@@ -808,7 +832,6 @@ class LocalOperatorService:
                 scope_type="project",
                 scope_value=f"operator-group:{clean_group}",
                 allowed_actions=[str(value) for value in allowed_actions],
-                ttl_seconds=ttl_seconds,
             )
         except (
             AgentEnrollmentInvalidError,
@@ -821,6 +844,93 @@ class LocalOperatorService:
             "enrollment": {
                 **issued.enrollment.metadata(now=self.now()),
                 "group_name": clean_group,
+                "status": "created",
+                "receive_code_issued": False,
+            },
+            "secret_values": "never_returned",
+        }
+
+    def issue_agent_enrollment_receive_code(
+        self,
+        token: str | None,
+        *,
+        enrollment_id: object,
+        ttl_seconds: object = 600,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(enrollment_id, str) or not isinstance(
+            ttl_seconds, int
+        ):
+            raise OperatorInputInvalidError(
+                "agent authorization handoff input is invalid"
+            )
+        try:
+            issued = self.enrollment_service.issue_receive_code(
+                enrollment_id=enrollment_id,
+                ttl_seconds=ttl_seconds,
+            )
+        except (
+            AgentEnrollmentInvalidError,
+            AgentEnrollmentUsedError,
+        ) as error:
+            raise OperatorInputInvalidError(error.message) from None
+        return {
+            "ok": True,
+            "enrollment": {
+                **issued.enrollment.metadata(now=self.now()),
+                "group_name": self._public_group_name(
+                    issued.enrollment.scope_value
+                ),
+            },
+            "receive_code": issued.receive_code,
+            "receive_code_delivery": {
+                "state": "shown-once",
+                "included_in_history": False,
+            },
+            "secret_values": "show-once",
+        }
+
+    def issue_agent_credential_handoff(
+        self,
+        token: str | None,
+        *,
+        agent_name: object,
+        ttl_seconds: object = 600,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(agent_name, str) or not isinstance(
+            ttl_seconds, int
+        ):
+            raise OperatorInputInvalidError(
+                "agent authorization handoff input is invalid"
+            )
+        try:
+            issued = self.enrollment_service.issue_agent_credential_handoff(
+                agent_name=agent_name,
+                ttl_seconds=ttl_seconds,
+            )
+        except (
+            AgentEnrollmentInvalidError,
+            AgentNameConflictError,
+            AgentEnrollmentUsedError,
+        ) as error:
+            raise OperatorInputInvalidError(error.message) from None
+        agent_id = next(
+            agent["agent_id"]
+            for agent in self.group_service.list_agents()
+            if agent["name"] == issued.enrollment.agent_name
+        )
+        return {
+            "ok": True,
+            "agent": {
+                "agent_id": agent_id,
+                "name": issued.enrollment.agent_name,
+            },
+            "enrollment": {
+                **issued.enrollment.metadata(now=self.now()),
+                "group_name": self._public_group_name(
+                    issued.enrollment.scope_value
+                ),
             },
             "receive_code": issued.receive_code,
             "receive_code_delivery": {
@@ -905,74 +1015,6 @@ class LocalOperatorService:
             **self.group_service.clear_agent_policy(
                 agent_name=agent_name,
             ),
-            "secret_values": "never_returned",
-        }
-
-    def issue_agent_handoff_code(
-        self,
-        token: str | None,
-        *,
-        agent_name: object,
-        selector: object,
-        description: object = "",
-        ttl: object = "8h",
-    ) -> dict[str, object]:
-        self._require_session(token)
-        if (
-            not isinstance(agent_name, str)
-            or not isinstance(selector, str)
-            or not isinstance(ttl, str)
-        ):
-            raise OperatorInputInvalidError("agent handoff input is invalid")
-        clean_name = agent_name.strip()
-        selected = selector.strip()
-        clean_ttl = ttl.strip() or "8h"
-        if not selected:
-            raise OperatorInputInvalidError("select one key")
-        agents = {
-            agent["name"]: agent for agent in self.group_service.list_agents()
-        }
-        agent = agents.get(clean_name)
-        if agent is None:
-            raise OperatorInputInvalidError("the selected agent does not exist")
-        if agent["status"] != "active":
-            raise OperatorInputInvalidError("the selected agent is not active")
-        agent_id = str(agent["agent_id"])
-        clean_description = self._handoff_description(description)
-        try:
-            ttl_seconds = parse_handoff_ttl(clean_ttl)
-        except HandoffCodeTTLInvalidError:
-            raise OperatorInputInvalidError("the handoff lifetime is invalid") from None
-        captured: list[str] = []
-        record = self.handoff_service.issue(
-            AuthorizationIdentity(
-                principal_type="agent",
-                agent_id=agent_id,
-            ),
-            selector=selected,
-            code_sink=captured.append,
-            ttl_seconds=ttl_seconds,
-            description=clean_description,
-        )
-        if not captured:
-            raise OperatorInputInvalidError(
-                "the handoff code could not be created"
-            )
-        code = captured[0]
-        metadata = record.metadata(now=self.now())
-        metadata["description"] = record.description
-        return {
-            "ok": True,
-            "agent": {
-                "agent_id": agent_id,
-                "name": clean_name,
-            },
-            "handoff_code": metadata,
-            "code": code,
-            "code_delivery": {
-                "state": "shown-once",
-                "included_in_history": False,
-            },
             "secret_values": "never_returned",
         }
 

@@ -435,8 +435,11 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/agents/authorize/clear":
             self._clear_agent_authorization(service, token, payload)
             return
-        if path == "/api/agents/handoffs/issue":
-            self._issue_agent_handoff(service, token, payload)
+        if path == "/api/agents/enrollments/receive-code":
+            self._issue_enrollment_receive_code(service, token, payload)
+            return
+        if path == "/api/agents/credentials/handoff":
+            self._issue_agent_credential_handoff(service, token, payload)
             return
         self._send_json(
             {
@@ -812,7 +815,6 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         token: str | None,
         payload: Mapping[str, object],
     ) -> None:
-        ttl = payload.get("ttl_seconds", 600)
         try:
             with self.operator_server.write_lock:
                 result = service.create_agent_enrollment(
@@ -820,9 +822,6 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
                     agent_name=payload.get("agent_name"),
                     group_name=payload.get("group_name"),
                     allowed_actions=payload.get("allowed_actions"),
-                    ttl_seconds=(
-                        ttl if isinstance(ttl, int) else 600
-                    ),
                 )
         except KeyrotatorError as error:
             self._send_error(error)
@@ -830,6 +829,31 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         except Exception:
             self._send_error(
                 RuntimeError("agent enrollment failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _issue_enrollment_receive_code(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        ttl = payload.get("ttl_seconds", 600)
+        try:
+            with self.operator_server.write_lock:
+                result = service.issue_agent_enrollment_receive_code(
+                    token,
+                    enrollment_id=payload.get("enrollment_id"),
+                    ttl_seconds=(ttl if isinstance(ttl, int) else 600),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("authorization handoff issuance failed"),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return
@@ -906,27 +930,26 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(result)
 
-    def _issue_agent_handoff(
+    def _issue_agent_credential_handoff(
         self,
         service: LocalOperatorService,
         token: str | None,
         payload: Mapping[str, object],
     ) -> None:
+        ttl = payload.get("ttl_seconds", 600)
         try:
             with self.operator_server.write_lock:
-                result = service.issue_agent_handoff_code(
+                result = service.issue_agent_credential_handoff(
                     token,
                     agent_name=payload.get("agent_name"),
-                    selector=payload.get("selector"),
-                    description=payload.get("description", ""),
-                    ttl=payload.get("ttl", "8h"),
+                    ttl_seconds=(ttl if isinstance(ttl, int) else 600),
                 )
         except KeyrotatorError as error:
             self._send_error(error)
             return
         except Exception:
             self._send_error(
-                RuntimeError("agent handoff issuance failed"),
+                RuntimeError("authorization handoff issuance failed"),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return
