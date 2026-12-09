@@ -13,6 +13,7 @@ Last updated: 2026-12-09
 - Test baseline: 167 tests
 - Release state: latest publication remains GitHub/PyPI `0.2.1`; `0.3.0` has
   no tag or publication authorization
+- Source verification: `origin/main` contains the reviewed `0.3.0` candidate
 
 ## Workstreams
 

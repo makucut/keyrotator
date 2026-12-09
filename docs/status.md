@@ -10,7 +10,7 @@ Last updated: 2026-12-09
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.2.1`
-- Remote handoff state: `0.3.0` verification pending push
+- Remote handoff state: synchronized with `origin/main`
 - Reviewed source release: GitHub tag/release `v0.2.1`
 - PyPI release: `keyrotator==0.2.1`
 
