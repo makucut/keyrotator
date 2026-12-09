@@ -67,6 +67,9 @@ Before a release:
 - Failed verification or secure storage revokes the newly created Provider key
   and preserves the previous local active version.
 - Default tests use fake Provider transports only.
+- A zero-cost real-account OpenRouter rotation verified `201 Created`, the
+  top-level replacement-key response, replacement self-verification, temporary
+  Keychain storage, previous-key deletion, and complete test-resource cleanup.
 
 ### Verification
 
@@ -75,7 +78,8 @@ Before a release:
 - local `uvx`: `keyrotator 0.3.0`; combined `keyrotator-cli=ok`.
 - clean wheel/sdist build passed the artifact audit and includes the OpenRouter
   module and packaged Skill.
-- No real Provider call, publication, tag, or deployment performed.
+- One real OpenRouter Management API rotation passed. No completion or other
+  billable inference call, publication, tag, or deployment occurred.
 
 ## [0.2.1] - 2026-12-09
 

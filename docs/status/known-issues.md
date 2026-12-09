@@ -13,7 +13,7 @@ No current P0 issues.
 
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
-| KI-02 | OpenRouter has no live-account release verification, key-specific guardrails are not copied, and no standalone post-cleanup rollback command exists | The 0.3.0 candidate implements create, verify, secure store, local activation, and previous-key deletion with fake transports only | Run one explicitly authorized live verification; add guarded policy migration and rollback before claiming a longer rollback window |
+| KI-02 | OpenRouter key-specific guardrails are not copied and no standalone post-cleanup rollback command exists | A zero-cost live rotation passed, including replacement verification and cleanup, but the adapter only copies workspace and key-level limit fields | Add guarded policy migration and rollback before claiming complete policy parity or a longer rollback window |
 | KI-03 | Recovery, trusted-machine sync, and operator surface are not implemented | Product spec describes target behavior; no implementation is claimed | Reconfirm scope before implementation |
 
 ## P2

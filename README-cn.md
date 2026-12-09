@@ -25,7 +25,8 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - 本地 active version 提交后清理旧 OpenRouter Key
 
 当前公开版本仍是 `0.2.1`。OpenRouter 是 `0.3.0` source candidate 的第一个
-真实 Provider adapter；更多 Provider 和 live-account 发布验签仍属于后续工作。
+真实 Provider adapter，并已完成零费用真实账户轮换验证；更多 Provider 和正式
+发布仍属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 

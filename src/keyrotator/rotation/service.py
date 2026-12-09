@@ -135,6 +135,10 @@ def _digest(value: Mapping[str, Any]) -> str:
     return f"sha256:{hashlib.sha256(encoded).hexdigest()}"
 
 
+def _resource_digest(resource_id: str) -> str:
+    return f"sha256:{hashlib.sha256(resource_id.encode('utf-8')).hexdigest()}"
+
+
 class RotationService:
     """Provider-agnostic plan/apply orchestration for metadata-only rotation."""
 
@@ -279,7 +283,9 @@ class RotationService:
             "key_name": key.key_name,
             "provider_id": key.provider_id,
             "active_version": int(key.active_version),
-            "current_resource_id": current_resource_id,
+            "current_resource_digest": _resource_digest(
+                current_resource_id
+            ),
             "backend_name": backend.name,
             "backend_kind": backend.kind,
             "mode": mode,
@@ -624,7 +630,11 @@ class RotationService:
                     stored_plan = self._plan_from_json(
                         str(plan_row["plan_json"])
                     )
-                    if _digest(stored_plan) != digest:
+                    if (
+                        _digest(stored_plan) != digest
+                        or stored_plan.get("current_resource_digest")
+                        != _resource_digest(current_resource_id)
+                    ):
                         raise StalePlanError(
                             "the rotation plan is stale or changed"
                         )
@@ -918,7 +928,9 @@ class RotationService:
                             "plan_digest": digest,
                             "idempotency_id": identifier,
                             "idempotent_replay": False,
-                            "checkpoint_id": checkpoint_id,
+                            "checkpoint_digest": _resource_digest(
+                                checkpoint_id
+                            ),
                             "rollback_ref": rollback_ref,
                             "state": "completed",
                             "verified": True,
@@ -927,10 +939,12 @@ class RotationService:
                                 if backend.persist_secret
                                 else "not-required"
                             ),
-                            "previous_key_id": str(
-                                target.current_resource_id
+                            "previous_key_digest": _resource_digest(
+                                str(target.current_resource_id)
                             ),
-                            "next_key_id": created.resource.resource_id,
+                            "next_key_digest": _resource_digest(
+                                created.resource.resource_id
+                            ),
                         },
                     )
                     connection.commit()

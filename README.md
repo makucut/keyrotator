@@ -32,8 +32,8 @@ Version `0.3.0` release candidate implements:
 - post-commit cleanup of the previous OpenRouter key
 
 The latest published package remains `0.2.1`. OpenRouter is the first real
-Provider adapter in the `0.3.0` source candidate; additional Providers and a
-live-account release check remain separate work.
+Provider adapter in the `0.3.0` source candidate and has passed a zero-cost live
+rotation check. Additional Providers and packaged release work remain separate.
 
 See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
 history.

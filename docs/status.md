@@ -23,6 +23,7 @@ Last updated: 2026-12-09
 - Provider-agnostic `rotate plan/apply`.
 - OpenRouter Management API adapter with fake-transport coverage,
   Keychain-backed replacement storage, and post-commit cleanup.
+- Zero-cost live OpenRouter rotation and cleanup verified on 2026-12-09.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
@@ -30,7 +31,6 @@ Last updated: 2026-12-09
 
 ## Remaining Work
 
-- OpenRouter live-account verification requires separate authorization.
 - Additional Provider adapters require separate design and fake-transport
   coverage.
 - Key-specific OpenRouter guardrail assignments are not copied automatically.

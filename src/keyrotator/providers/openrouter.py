@@ -295,9 +295,10 @@ class OpenRouterRotationAdapter:
         except Exception:
             return CreateOutcome(status=OutcomeStatus.FAILED)
         data = self._data(response)
-        if response.status != 200 or data is None:
+        if response.status not in {200, 201} or data is None:
             return CreateOutcome(status=OutcomeStatus.FAILED)
-        key = data.get("key")
+        body = response.body or {}
+        key = body.get("key")
         key_hash = data.get("hash")
         if (
             not isinstance(key, str)

@@ -24,14 +24,14 @@ Last updated: 2026-12-09
 | K2 Consumer adapter | Complete | `makucut-keys` uses installed keyrotator CLI/JSON parsers |
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
 | K4 Legacy shim | Complete | Source shim was removed in `cdcfd02`; `v0.2.1` was published with release/rollback evidence retained |
-| K5 Provider rotation | Release candidate | OpenRouter create/verify/store/activate/delete is implemented with fake transports; live verification and more Providers remain pending |
+| K5 Provider rotation | Live-verified candidate | OpenRouter create/verify/store/activate/delete passed a zero-cost real-account check; key-specific guardrails, post-cleanup rollback, and more Providers remain pending |
 | K6 Recovery and release | Partial | `0.2.1` is published; recovery, sync, operator surface, and provenance remain pending |
 
 ## Next Sequence
 
 1. Keep PyPI and GitHub release pins aligned for future versions.
-2. Obtain separate authorization for one OpenRouter live-account verification.
-3. Review release artifacts and obtain separate publish/tag authorization.
+2. Review release artifacts and obtain separate publish/tag authorization.
+3. Add key-specific guardrail migration and post-cleanup rollback.
 4. Design additional Provider adapters behind fake transports.
 5. Revisit recovery, sync, and operator surface; keep release pins aligned
    with future approved versions.

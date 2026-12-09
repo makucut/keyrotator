@@ -1,6 +1,6 @@
 # OpenRouter Provider Rotation
 
-Status: release-candidate implementation in keyrotator `0.3.0`
+Status: live-verified release candidate in keyrotator `0.3.0`
 
 The first real Provider adapter uses the official
 [OpenRouter Management API](https://openrouter.ai/docs/guides/overview/auth/management-api-keys).
@@ -61,11 +61,33 @@ them:
 
 - Only OpenRouter is implemented as a real Provider adapter.
 - Default tests use a fake HTTP transport and never call OpenRouter.
-- A live account check requires explicit human authorization.
+- Repeating a live account check requires explicit human authorization.
 - Key-specific guardrail assignments and external-user attribution are not
   copied. Account or workspace guardrails that apply by scope continue to apply.
 - Cleanup failure is metadata-only and does not expose either key value.
 - The adapter does not read or print the existing Provider key value.
+
+## Live Verification
+
+On 2026-12-09, one explicitly authorized zero-cost live check completed against
+the locally configured OpenRouter account and workspace.
+
+- A temporary old key with a `0` spend limit was created through the Management
+  API.
+- keyrotator created and verified a replacement, stored it in a temporary
+  Keychain service, advanced a temporary local active version, and deleted the
+  old Provider key.
+- The replacement was verified with `GET /api/v1/key`, including a real
+  workspace identifier and `is_management_key: false`.
+- The replacement and temporary Keychain entry were then deleted. The account
+  key count returned to its original value.
+- No completion, embedding, image, audio, video, credits, or other billable
+  inference endpoint was called.
+
+The live check found and fixed three differences that synthetic tests had not
+covered: OpenRouter returns `201` on key creation, the plaintext replacement is
+returned in the top-level `key` field, and real Provider resource hashes must be
+represented by fingerprints in plan and audit metadata.
 
 ## Commands
 
@@ -94,5 +116,5 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
   -W error::ResourceWarning -m unittest tests.test_openrouter_provider -v
 ```
 
-Real Provider calls, publication, tagging, deployment, and global installation
-remain blocked until separately authorized.
+Additional real Provider calls, publication, tagging, deployment, and global
+installation remain blocked until separately authorized.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -33,8 +34,8 @@ from keyrotator.state.migrate import initialize_database
 BASE_URL = "https://provider.test/api/v1"
 MANAGEMENT_SECRET = "synthetic-management-credential"
 REPLACEMENT_SECRET = "sk-or-v1-synthetic-replacement-material"
-OLD_RESOURCE = "a" * 64
-NEW_RESOURCE = "b" * 64
+OLD_RESOURCE = hashlib.sha256(b"old-openrouter-resource").hexdigest()
+NEW_RESOURCE = hashlib.sha256(b"new-openrouter-resource").hexdigest()
 
 
 class FakeProviderTransport:
@@ -137,12 +138,10 @@ class OpenRouterAdapterTests(unittest.TestCase):
                     ],
                     ("POST", "/api/v1/keys"): [
                         ProviderHttpResponse(
-                            status=200,
+                            status=201,
                             body={
-                                "data": {
-                                    "key": REPLACEMENT_SECRET,
-                                    "hash": NEW_RESOURCE,
-                                }
+                                "data": {"hash": NEW_RESOURCE},
+                                "key": REPLACEMENT_SECRET,
                             },
                         )
                     ],
@@ -439,12 +438,10 @@ class OpenRouterRotationServiceTests(unittest.TestCase):
                     ],
                     ("POST", "/api/v1/keys"): [
                         ProviderHttpResponse(
-                            status=200,
+                            status=201,
                             body={
-                                "data": {
-                                    "key": REPLACEMENT_SECRET,
-                                    "hash": NEW_RESOURCE,
-                                }
+                                "data": {"hash": NEW_RESOURCE},
+                                "key": REPLACEMENT_SECRET,
                             },
                         )
                     ],
@@ -551,6 +548,8 @@ class OpenRouterRotationServiceTests(unittest.TestCase):
             sort_keys=True,
         )
         self.assertIn("rotation.cleanup", audit_text)
+        self.assertNotIn(OLD_RESOURCE, audit_text)
+        self.assertNotIn(NEW_RESOURCE, audit_text)
         self.assertNotIn(REPLACEMENT_SECRET, audit_text)
         self.assertNotIn(MANAGEMENT_SECRET, audit_text)
 
@@ -566,12 +565,10 @@ class OpenRouterRotationServiceTests(unittest.TestCase):
                     ],
                     ("POST", "/api/v1/keys"): [
                         ProviderHttpResponse(
-                            status=200,
+                            status=201,
                             body={
-                                "data": {
-                                    "key": REPLACEMENT_SECRET,
-                                    "hash": NEW_RESOURCE,
-                                }
+                                "data": {"hash": NEW_RESOURCE},
+                                "key": REPLACEMENT_SECRET,
                             },
                         )
                     ],
@@ -639,12 +636,10 @@ class OpenRouterRotationServiceTests(unittest.TestCase):
                     ],
                     ("POST", "/api/v1/keys"): [
                         ProviderHttpResponse(
-                            status=200,
+                            status=201,
                             body={
-                                "data": {
-                                    "key": REPLACEMENT_SECRET,
-                                    "hash": NEW_RESOURCE,
-                                }
+                                "data": {"hash": NEW_RESOURCE},
+                                "key": REPLACEMENT_SECRET,
                             },
                         )
                     ],
