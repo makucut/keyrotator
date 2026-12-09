@@ -13,6 +13,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from keyrotator import __version__
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = ROOT / "tests" / "fixtures" / "installed" / "generic-contract.json"
@@ -437,7 +439,10 @@ class InstalledGenericContractTests(unittest.TestCase):
     def test_installed_version_profile_and_stable_profile_failures(self) -> None:
         version = self.run_cli(["--version"])
         self.assertEqual((version.returncode, version.stderr), (0, ""))
-        self.assertEqual(version.stdout.strip(), "keyrotator 0.3.0")
+        self.assertEqual(
+            version.stdout.strip(),
+            f"keyrotator {__version__}",
+        )
 
         described = self.invoke_json(
             [

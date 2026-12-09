@@ -1,6 +1,6 @@
 # Keyrotator 本机页面快速指南
 
-这份指南对应已发布的 `0.3.0` 中的
+这份指南对应 `0.4.0` source candidate 中的
 `keyrotator operator serve`。旧的 Makucut 控制台不在当前 `main`，不要从历史
 提交恢复整套旧后台。
 
@@ -15,25 +15,19 @@
 在 macOS 本机运行：
 
 ```bash
-uvx keyrotator operator serve --open
-```
-
-需要固定版本时使用：
-
-```bash
-uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open
+uvx --from "$HOME/keyrotator" keyrotator operator serve --open
 ```
 
 没有使用 `--open` 时，手动访问终端打印的地址，默认是：
 
 ```text
-http://127.0.0.1:8765
+http://127.0.0.1:8766
 ```
 
 如果端口被占用，让系统自动选择端口：
 
 ```bash
-uvx keyrotator operator serve --port 0 --open
+uvx --from "$HOME/keyrotator" keyrotator operator serve --port 0 --open
 ```
 
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，
@@ -41,27 +35,45 @@ uvx keyrotator operator serve --port 0 --open
 
 ## 2. 准备 OpenRouter 自动轮换
 
-如果想在页面里自动轮换 OpenRouter Key，先在当前终端输入平台管理 Key。
-下面的命令输入内容不会显示，也不会写入 shell 历史：
+OpenRouter 管理 Key 在页面中的“OpenRouter 自动轮换设置”区域填写。输入框
+不会回显内容，保存前会通过免费的 OpenRouter 管理接口验证，通过后只写入
+macOS 钥匙串。
+
+页面只保存“已配置/未配置”和来源，不会再次显示管理 Key。可以随时替换或从
+本机移除。旧的环境变量注入方式仍作为后备方案。
+
+没有管理 Key 时，普通 Key 查看、备用值和交接码仍可使用，但 OpenRouter
+自动轮换按钮会保持关闭。
+
+## 3. 创建 Key 组和授权 Agent
+
+页面里的“Key 分组与 Agent 授权”区域有四步：
+
+1. 填一个组名称，勾选要放进这一组的 Key，然后点“保存授权组”。
+2. 填 Agent 名称，点“创建 Agent 凭证”。凭证只显示一次，复制后马上交给受委托
+   Agent；页面以后只显示这个 Agent 是否可授权。
+3. 在“授权 Agent 使用组”里选择 Agent、组和权限，然后点“保存授权”。
+4. Agent 用自己的固定凭证和精确 Key 名称访问组内 Key。
+
+权限建议默认只保留“查看元数据”“执行命令”“发交接码”。除非任务确实需要读出
+原值，否则不要勾选“读取原值”。如果需要让它创建或执行轮换计划，再单独勾选对应
+轮换权限。
+
+以后调整组内成员时，重新勾选并保存同名组即可。已授权 Agent 的下一次请求会按新
+成员生效。清空授权或删除授权组会撤销对应 Agent 权限；删除组也会同时撤销指向
+这个组的授权规则。
+
+Agent 侧不需要逐个领取交接码。执行命令时优先使用：
 
 ```bash
-read -r -s "KEYROTATOR_OPENROUTER_MANAGEMENT_KEY?OpenRouter 管理 Key（输入时不显示）: "
-export KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
+keyrotator exec \
+  --key <组内-key-1> \
+  --key <组内-key-2> \
+  --credential-fd <credential-fd> \
+  -- <使用注入环境的命令>
 ```
 
-然后启动页面：
-
-```bash
-uvx keyrotator operator serve --open
-```
-
-管理 Key 只通过环境变量交给页面进程。不要把它放到命令参数、Git、任务记录、
-聊天或日志里。
-
-如果只想查看 Key、保存备用值或申请交接码，可以暂时不设置管理 Key。此时
-OpenRouter 自动轮换按钮会保持关闭。
-
-## 3. 添加 Key
+## 4. 添加 Key
 
 在“添加 Key”区域填写：
 
@@ -86,7 +98,7 @@ OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。�
 - 是否可以自动轮换
 - 是否已经保存备用 Key
 
-## 4. 自动轮换 OpenRouter Key
+## 5. 自动轮换 OpenRouter Key
 
 确认 Key 行显示“可以自动轮换”后：
 
@@ -100,7 +112,7 @@ OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。�
 如果页面显示“旧 Key 的清理仍需检查”，请到 OpenRouter 控制台确认旧 Key
 已删除。这个结果不会让页面伪造成功。
 
-## 5. 保存和使用备用 Key
+## 6. 保存和使用备用 Key
 
 其他 Provider 暂时不能由 keyrotator 自动创建和删除 Key，可以走备用流程：
 
@@ -121,10 +133,12 @@ OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。�
 所以页面会提示“请到平台删除旧 Key”。完成后到 Provider 控制台删除不再需要的
 旧 Key。
 
-当前 `operator serve` 是按页面操作执行的。页面不会在关闭后继续在后台轮换。
-到期日会提醒你需要打开页面处理，但不会在你不知情时调用 Provider。
+当前 `operator serve` 只做手动触发的轮换。即使页面开着，也不会在后台定时
+调用 Provider。到期日用来提醒你打开页面检查并点击轮换；只有你确认后才会执行。
+OpenRouter 可以自动创建、验证、切换和删除普通 Key；其他 Provider 只能保存和
+切换备用值。
 
-## 6. 申请带说明的交接码
+## 7. 申请带说明的交接码
 
 把某个 Key 临时交给受委托 Agent 时，不要发送 Key 明文。点击该 Key 下方的
 “申请交接码”，填写：
@@ -159,10 +173,10 @@ unset KEYROTATOR_HANDOFF_CODE
 页面里可以随时撤销仍有效的交接码。说明只写用途，不要把 Key 值或交接码本身
 写进说明。
 
-## 7. 关闭页面
+## 8. 关闭页面
 
-在运行页面的终端按 `Ctrl+C`。如果启动页面前设置了 OpenRouter 管理 Key，
-再清理当前终端环境：
+在运行页面的终端按 `Ctrl+C`。如果仍使用环境变量后备方式，再清理当前终端
+环境：
 
 ```bash
 unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
@@ -170,8 +184,8 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 
 ## 当前限制
 
-- 自动创建、验证和删除目前只支持 OpenRouter。
+- 自动创建、验证和删除目前只支持 OpenRouter，而且必须由人手动确认。
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。
-- 当前公开发布版本是 `0.3.0`。
+- 页面内管理 Key 设置、Key 组和 Agent 组授权属于 `0.4.0` source candidate。

@@ -33,6 +33,11 @@ Version `0.3.0` implements:
 - a Chinese loopback-only operator page for key intake, due dates, standby
   values, OpenRouter rotation, and described handoff codes
 
+The unreleased `0.4.0` source candidate adds the stable operator address, a
+write-only OpenRouter management-key form, and named cross-Provider key groups
+that can be granted to a fixed Agent. OpenRouter rotation remains an explicit
+on-demand action; there is no background scheduler.
+
 `0.3.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
 adapter and has passed a zero-cost live rotation check. Additional Providers
 remain separate.
@@ -80,20 +85,22 @@ Local development can also use:
 
 ## Human Operator Page
 
-Open the published human-facing page with one command:
+The `0.4.0` source candidate opens the human-facing page with one command:
 
 ```bash
-uvx keyrotator operator serve --open
+uvx --from . keyrotator operator serve --open
 ```
 
-The page binds only to `127.0.0.1` and requires Touch ID or the local Mac
-password before writes. See the
+The stable local address is `http://127.0.0.1:8766/`. After Touch ID or Mac
+password confirmation, the OpenRouter management key can be entered directly in
+the page. It is stored only in macOS Keychain and is not shown again.
+
+The latest published `0.3.0` package still starts on port `8765` and requires
+the management key through environment injection. The page setup form is part
+of `0.4.0`. See the
 [Chinese operator quickstart](docs/operator-quickstart-cn.md) for key intake,
 OpenRouter rotation, standby activation, due-date handling, and described
 handoff codes.
-
-For a reproducible install, use
-`uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open`.
 
 Build local artifacts:
 
@@ -150,6 +157,12 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 
 Prefer `exec` when a child process can consume the value. Direct `get` is for
 consumers that genuinely need the value in memory.
+
+The `0.4.0` source-candidate operator page can instead create a named group,
+select keys across Providers, and grant that whole group to one fixed Agent.
+The Agent still submits only its fixed credential and exact selectors. Group
+membership updates apply to the next request; deleting a group also revokes
+policies that point at it.
 
 ## Single-Key Handoff
 
@@ -260,7 +273,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 180 tests. See
+The current baseline is 188 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

@@ -10,7 +10,9 @@ version, and deletes the previous Provider key after the local commit.
 
 ## Credential Input
 
-The adapter reads the OpenRouter Management API key from:
+Page-driven rotation reads the OpenRouter Management API key from a protected
+unversioned Keychain item managed by the local operator page. CLI-driven
+rotation uses the protected environment fallback:
 
 ```text
 KEYROTATOR_OPENROUTER_MANAGEMENT_KEY

@@ -7,6 +7,9 @@ from keyrotator.operator.server import serve_operator
 from keyrotator.operator.service import LocalOperatorService
 
 
+DEFAULT_OPERATOR_PORT = 8766
+
+
 def _build_parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=f"{prog} operator")
     subparsers = parser.add_subparsers(
@@ -20,7 +23,7 @@ def _build_parser(prog: str) -> argparse.ArgumentParser:
     serve.add_argument(
         "--port",
         type=int,
-        default=8765,
+        default=DEFAULT_OPERATOR_PORT,
         help="loopback port; use 0 to choose an available port",
     )
     serve.add_argument(

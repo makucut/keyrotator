@@ -15,6 +15,8 @@ from keyrotator.auth.session import (
     HumanSessionRequiredError,
     HumanSessionRevokedError,
 )
+from keyrotator.auth.agents import AgentNameInvalidError
+from keyrotator.auth.policy import AgentPolicyError
 from keyrotator.errors import (
     AuthorizationRequiredError,
     IdempotencyConflictError,
@@ -23,6 +25,7 @@ from keyrotator.errors import (
 )
 from keyrotator.operator.service import (
     LocalOperatorService,
+    OpenRouterManagementKeyInvalidError,
     OperatorAuthenticationFailedError,
     OperatorInputInvalidError,
     OperatorKeyConflictError,
@@ -30,13 +33,23 @@ from keyrotator.operator.service import (
     OperatorRequestTooLargeError,
     OperatorRotationUnavailableError,
 )
+from keyrotator.operator.groups import (
+    KeyGroupInvalidError,
+    KeyGroupNotFoundError,
+)
 from keyrotator.resources import OPERATOR_PAGE_RESOURCE, read_resource_bytes
+from keyrotator.state.agents import (
+    AgentNameConflictError,
+    AgentNotFoundError,
+    AgentUnavailableError,
+)
 
 
 SESSION_COOKIE = "keyrotator_operator_session"
 REQUEST_MARKER = "X-Keyrotator-Request"
 MAX_REQUEST_BYTES = 64 * 1024
 LOOPBACK_HOST = "127.0.0.1"
+DEFAULT_PORT = 8766
 
 
 class OperatorHTTPServer(ThreadingHTTPServer):
@@ -194,7 +207,24 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return HTTPStatus.CONFLICT
         if isinstance(error, OperatorKeyValidationError):
             return HTTPStatus.UNPROCESSABLE_ENTITY
+        if isinstance(error, OpenRouterManagementKeyInvalidError):
+            return HTTPStatus.UNPROCESSABLE_ENTITY
         if isinstance(error, OperatorRotationUnavailableError):
+            return HTTPStatus.CONFLICT
+        if isinstance(error, KeyGroupInvalidError):
+            return HTTPStatus.BAD_REQUEST
+        if isinstance(error, KeyGroupNotFoundError):
+            return HTTPStatus.NOT_FOUND
+        if isinstance(
+            error,
+            (AgentNameInvalidError, AgentPolicyError),
+        ):
+            return HTTPStatus.BAD_REQUEST
+        if isinstance(error, AgentNameConflictError):
+            return HTTPStatus.CONFLICT
+        if isinstance(error, AgentNotFoundError):
+            return HTTPStatus.NOT_FOUND
+        if isinstance(error, AgentUnavailableError):
             return HTTPStatus.CONFLICT
         if isinstance(error, (IdempotencyConflictError, StalePlanError)):
             return HTTPStatus.CONFLICT
@@ -374,6 +404,27 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/handoffs/revoke":
             self._revoke_handoff(service, token, payload)
+            return
+        if path == "/api/management/openrouter":
+            self._set_management_key(service, token, payload)
+            return
+        if path == "/api/management/openrouter/remove":
+            self._remove_management_key(service, token)
+            return
+        if path == "/api/groups":
+            self._replace_group(service, token, payload)
+            return
+        if path == "/api/groups/delete":
+            self._delete_group(service, token, payload)
+            return
+        if path == "/api/agents/register":
+            self._register_agent(service, token, payload)
+            return
+        if path == "/api/agents/authorize":
+            self._authorize_agent(service, token, payload)
+            return
+        if path == "/api/agents/authorize/clear":
+            self._clear_agent_authorization(service, token, payload)
             return
         self._send_json(
             {
@@ -605,6 +656,166 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(result)
 
+    def _set_management_key(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.set_openrouter_management_key(
+                    token,
+                    secret_value=payload.get("secret_value"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("management key storage failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _remove_management_key(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.remove_openrouter_management_key(token)
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("management key removal failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _replace_group(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.replace_key_group(
+                    token,
+                    name=payload.get("name"),
+                    key_ids=payload.get("key_ids"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("key group storage failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _delete_group(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.delete_key_group(
+                    token,
+                    name=payload.get("name"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("key group deletion failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _register_agent(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.register_agent(
+                    token,
+                    name=payload.get("name"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent registration failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _authorize_agent(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.authorize_agent_group(
+                    token,
+                    agent_name=payload.get("agent_name"),
+                    group_name=payload.get("group_name"),
+                    allowed_actions=payload.get("allowed_actions"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent authorization failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _clear_agent_authorization(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.clear_agent_authorization(
+                    token,
+                    agent_name=payload.get("agent_name"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("agent authorization clear failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         if not self._require_local():
             return
@@ -661,7 +872,7 @@ def make_operator_server(
 def serve_operator(
     *,
     service: LocalOperatorService | None = None,
-    port: int = 8765,
+    port: int = DEFAULT_PORT,
     open_browser: bool = False,
     stdout: IO[str] | None = None,
     stderr: IO[str] | None = None,

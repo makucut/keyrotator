@@ -335,6 +335,33 @@ class OpenRouterRotationAdapter:
             metadata=self._safe_current_key_metadata(data),
         )
 
+    def validate_management_credential(
+        self,
+        credential: SecretMaterial,
+    ) -> int:
+        """Validate one management key and return its key count."""
+
+        try:
+            response = self._request(
+                method="GET",
+                path="/keys",
+                credential=credential,
+            )
+        except Exception as error:
+            raise ProviderCredentialInvalidError(
+                "the OpenRouter management key could not be verified"
+            ) from error
+        if response.status != 200 or response.body is None:
+            raise ProviderCredentialInvalidError(
+                "the OpenRouter management key could not be verified"
+            )
+        raw_items = response.body.get("data")
+        if not isinstance(raw_items, list):
+            raise ProviderCredentialInvalidError(
+                "the OpenRouter management key could not be verified"
+            )
+        return len(raw_items)
+
     def _request(
         self,
         *,

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from keyrotator import __version__
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +32,10 @@ class LauncherTests(unittest.TestCase):
                 check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "keyrotator 0.3.0")
+        self.assertEqual(
+            result.stdout.strip(),
+            f"keyrotator {__version__}",
+        )
 
     def test_launcher_and_package_have_no_legacy_setup_assets(self) -> None:
         launcher = (ROOT / "bin" / "keyrotator").read_text(encoding="utf-8")

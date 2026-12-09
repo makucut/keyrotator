@@ -200,6 +200,144 @@
       background: rgba(251, 236, 216, .78);
     }
 
+    .management-card {
+      margin-bottom: 20px;
+      border-color: #c8ded1;
+      background:
+        linear-gradient(135deg, rgba(220, 239, 229, .52), transparent 58%),
+        var(--surface);
+    }
+    .management-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 15px;
+    }
+    .management-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: white;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .management-status.ok {
+      border-color: #b9d8c8;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .management-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) auto;
+      gap: 14px;
+      align-items: end;
+    }
+    .access-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .access-grid + .access-grid {
+      margin-top: 22px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+    .group-key-list {
+      display: grid;
+      gap: 7px;
+      max-height: 280px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fafbf8;
+      overflow-y: auto;
+    }
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 8px 9px;
+      border-radius: 9px;
+      background: white;
+    }
+    .check-row input {
+      width: 16px;
+      min-height: 16px;
+      margin-top: 3px;
+      padding: 0;
+      flex: 0 0 auto;
+    }
+    .check-row span {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .check-row strong {
+      overflow-wrap: anywhere;
+    }
+    .permission-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .permission-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 34px;
+      margin: 0;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: white;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .permission-option input {
+      width: 16px;
+      min-height: 16px;
+      margin: 0;
+      padding: 0;
+    }
+    .group-list,
+    .agent-list {
+      display: grid;
+      gap: 10px;
+    }
+    .group-item,
+    .agent-item {
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fbfaf6;
+    }
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 7px;
+    }
+    .agent-rules {
+      display: grid;
+      gap: 4px;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
     .metrics {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -474,6 +612,10 @@
       }
       .session-area { width: 100%; }
       .session-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+      .management-head { flex-direction: column; }
+      .management-grid { grid-template-columns: 1fr; }
+      .management-grid .button { width: 100%; }
+      .access-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 620px) {
@@ -575,15 +717,6 @@
     </section>
 
     <section id="app-view" class="hidden">
-      <div id="management-notice" class="notice warn hidden">
-        <div aria-hidden="true">!</div>
-        <div>
-          当前启动的服务没有读到 OpenRouter 管理 Key。你仍可添加和查看
-          OpenRouter Key，但自动轮换按钮会保持关闭。管理 Key 只通过保护环境
-          读入，不进入页面或命令行参数。
-        </div>
-      </div>
-
       <div class="metrics">
         <div class="metric">
           <strong id="count-total">0</strong>
@@ -602,6 +735,180 @@
           <span>到期或 7 天内到期</span>
         </div>
       </div>
+
+      <section class="card pad management-card" aria-labelledby="management-title">
+        <div class="management-head">
+          <div>
+            <h2 id="management-title">OpenRouter 自动轮换设置</h2>
+            <p class="muted">
+              管理 Key 只保存在本机钥匙串，用于创建、验证和删除普通 API Key。
+              它不会出现在 Key 列表中，也不会被页面重新显示。
+            </p>
+          </div>
+          <span id="management-status" class="management-status">
+            正在检查
+          </span>
+        </div>
+        <div id="management-notice" class="notice warn hidden">
+          <div aria-hidden="true">!</div>
+          <div>
+            还没有可用的管理 Key。请把有 Key 管理权限的 OpenRouter
+            管理 Key 填到下面。普通 Key 继续填在“添加 Key”区域。
+          </div>
+        </div>
+        <form id="management-form">
+          <div class="management-grid">
+            <div class="field" style="margin: 0">
+              <label for="management-secret">
+                设置或替换 OpenRouter 管理 Key
+              </label>
+              <input id="management-secret" type="password" required
+                maxlength="16384" autocomplete="new-password"
+                spellcheck="false" placeholder="粘贴管理 Key，保存后不会再次显示">
+            </div>
+            <button id="management-save" class="button" type="submit">
+              验证并保存
+            </button>
+          </div>
+          <div id="management-message" class="form-message" aria-live="polite"></div>
+        </form>
+        <button id="management-remove" class="button ghost hidden" type="button">
+          从本机移除管理 Key
+        </button>
+      </section>
+
+      <section class="card pad" style="margin-bottom: 20px"
+        aria-labelledby="groups-title">
+        <div class="card-head" style="padding: 0 0 18px">
+          <div>
+            <h2 id="groups-title">Key 分组与 Agent 授权</h2>
+            <p class="muted">
+              把任意几把 Key 放进一个命名组，再允许指定 Agent 使用整个组。
+            </p>
+          </div>
+        </div>
+        <div class="access-grid">
+          <div>
+            <h3>创建或更新授权组</h3>
+            <form id="group-form">
+              <div class="field">
+                <label for="group-name">组名称</label>
+                <input id="group-name" required maxlength="64"
+                  autocomplete="off" spellcheck="false"
+                  placeholder="例如 makucut-keys-dev">
+              </div>
+              <div class="field">
+                <label>选择组内 Key</label>
+                <div id="group-key-options" class="group-key-list"></div>
+              </div>
+              <div id="group-message" class="form-message"
+                aria-live="polite"></div>
+              <button id="group-save" class="button" type="submit">
+                保存授权组
+              </button>
+            </form>
+          </div>
+          <div>
+            <h3>已有授权组</h3>
+            <div id="group-list" class="group-list"></div>
+            <div id="group-empty" class="empty hidden">
+              还没有授权组。
+            </div>
+          </div>
+        </div>
+        <div class="access-grid">
+          <div>
+            <h3>登记 Agent</h3>
+            <form id="agent-register-form">
+              <div class="field">
+                <label for="agent-name">Agent 名称</label>
+                <input id="agent-name" required maxlength="100"
+                  autocomplete="off" spellcheck="false"
+                  placeholder="例如 local-worker">
+                <div class="field-hint">
+                  凭证只在创建后显示一次。页面状态库只保存校验摘要。
+                </div>
+              </div>
+              <div id="agent-register-message" class="form-message"
+                aria-live="polite"></div>
+              <button id="agent-register-button" class="button"
+                type="submit">
+                创建 Agent 凭证
+              </button>
+            </form>
+          </div>
+          <div>
+            <h3>授权 Agent 使用组</h3>
+            <form id="agent-authorize-form">
+              <div class="field">
+                <label for="authorize-agent">Agent</label>
+                <select id="authorize-agent" required></select>
+              </div>
+              <div class="field">
+                <label for="authorize-group">授权组</label>
+                <select id="authorize-group" required></select>
+              </div>
+              <div class="field">
+                <label>允许的操作</label>
+                <div class="permission-grid">
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="inventory" checked>
+                    查看元数据
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="exec" checked>
+                    执行命令
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="get">
+                    读取原值
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="handoff_issue" checked>
+                    发交接码
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="rotation_plan">
+                    轮换计划
+                  </label>
+                  <label class="permission-option">
+                    <input type="checkbox" name="group-actions"
+                      value="rotation_apply">
+                    执行轮换
+                  </label>
+                </div>
+                <div class="field-hint">
+                  保存会替换该 Agent 当前的授权规则。
+                </div>
+              </div>
+              <div id="agent-authorize-message" class="form-message"
+                aria-live="polite"></div>
+              <div class="dialog-actions" style="justify-content: flex-start">
+                <button id="agent-authorize-button" class="button"
+                  type="submit">
+                  保存授权
+                </button>
+                <button id="agent-clear-button" class="button secondary"
+                  type="button">
+                  清空该 Agent 授权
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div style="margin-top: 22px">
+          <h3>已登记 Agent</h3>
+          <div id="agent-list" class="agent-list"></div>
+          <div id="agent-empty" class="empty hidden">
+            还没有登记 Agent。
+          </div>
+        </div>
+      </section>
 
       <div class="grid">
         <section class="card pad" aria-labelledby="add-title">
@@ -881,6 +1188,40 @@
     </div>
   </dialog>
 
+  <dialog id="agent-credential-dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="subtitle">只显示一次</div>
+        <h2>Agent 凭证已生成</h2>
+      </div>
+      <button id="agent-credential-close" class="close" type="button"
+        aria-label="关闭">
+        ×
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="agent-credential-copy" class="muted"></p>
+      <div class="code-box">
+        <label for="agent-credential-value">Agent 凭证</label>
+        <textarea id="agent-credential-value" readonly
+          spellcheck="false"></textarea>
+      </div>
+      <p class="muted">
+        关闭后页面不再显示它。请把凭证放进 Agent 自己的受保护凭证存储，
+        不要写入仓库、聊天或日志。
+      </p>
+      <div class="dialog-actions">
+        <button id="agent-credential-copy-button"
+          class="button secondary" type="button">
+          复制凭证
+        </button>
+        <button id="agent-credential-done" class="button" type="button">
+          我已保存
+        </button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="code-dialog">
     <div class="dialog-head">
       <div>
@@ -922,6 +1263,8 @@
       standbyKey: null,
       handoffKeyId: null,
       issuedCode: null,
+      issuedAgentCredential: null,
+      editingGroup: null,
       busy: false
     };
 
@@ -934,6 +1277,31 @@
       sessionDot: document.getElementById("session-dot"),
       sessionLabel: document.getElementById("session-label"),
       managementNotice: document.getElementById("management-notice"),
+      managementStatus: document.getElementById("management-status"),
+      managementForm: document.getElementById("management-form"),
+      managementSecret: document.getElementById("management-secret"),
+      managementSave: document.getElementById("management-save"),
+      managementRemove: document.getElementById("management-remove"),
+      managementMessage: document.getElementById("management-message"),
+      groupForm: document.getElementById("group-form"),
+      groupName: document.getElementById("group-name"),
+      groupKeyOptions: document.getElementById("group-key-options"),
+      groupMessage: document.getElementById("group-message"),
+      groupSave: document.getElementById("group-save"),
+      groupList: document.getElementById("group-list"),
+      groupEmpty: document.getElementById("group-empty"),
+      agentRegisterForm: document.getElementById("agent-register-form"),
+      agentName: document.getElementById("agent-name"),
+      agentRegisterButton: document.getElementById("agent-register-button"),
+      agentRegisterMessage: document.getElementById("agent-register-message"),
+      agentAuthorizeForm: document.getElementById("agent-authorize-form"),
+      authorizeAgent: document.getElementById("authorize-agent"),
+      authorizeGroup: document.getElementById("authorize-group"),
+      agentAuthorizeButton: document.getElementById("agent-authorize-button"),
+      agentAuthorizeMessage: document.getElementById("agent-authorize-message"),
+      agentClearButton: document.getElementById("agent-clear-button"),
+      agentList: document.getElementById("agent-list"),
+      agentEmpty: document.getElementById("agent-empty"),
       addForm: document.getElementById("add-form"),
       addButton: document.getElementById("add-button"),
       addMessage: document.getElementById("add-message"),
@@ -998,6 +1366,12 @@
       codeCopy: document.getElementById("code-copy"),
       codeDone: document.getElementById("code-done"),
       codeClose: document.getElementById("code-close"),
+      agentCredentialDialog: document.getElementById("agent-credential-dialog"),
+      agentCredentialCopy: document.getElementById("agent-credential-copy"),
+      agentCredentialValue: document.getElementById("agent-credential-value"),
+      agentCredentialCopyButton: document.getElementById("agent-credential-copy-button"),
+      agentCredentialDone: document.getElementById("agent-credential-done"),
+      agentCredentialClose: document.getElementById("agent-credential-close"),
       toast: document.getElementById("toast")
     };
 
@@ -1102,6 +1476,10 @@
     function showUnauthenticated() {
       state.session = null;
       state.summary = null;
+      elements.managementSecret.value = "";
+      if (elements.agentCredentialDialog?.open) {
+        closeAgentCredentialDialog();
+      }
       elements.authView.classList.remove("hidden");
       elements.appView.classList.add("hidden");
       elements.logoutButton.classList.add("hidden");
@@ -1249,6 +1627,7 @@
         OPERATOR_REQUEST_TOO_LARGE: "提交内容过大",
         OPERATOR_KEY_CONFLICT: "这个 Key 名称已经存在",
         OPERATOR_KEY_VALIDATION_FAILED: "这个 Key 没有通过平台验证",
+        OPENROUTER_MANAGEMENT_KEY_INVALID: "这个 OpenRouter 管理 Key 没有通过验证",
         OPERATOR_ROTATION_UNAVAILABLE: "这个 Key 暂时不能自动轮换",
         HANDOFF_DESCRIPTION_INVALID: "交接说明过长，或包含了像 Key 的内容",
         HANDOFF_CODE_TTL_INVALID: "交接码有效时间不正确",
@@ -1257,7 +1636,14 @@
         ROTATION_FAILED: "轮换没有完成，旧 Key 仍会保留",
         ROTATION_VERIFY_FAILED: "新 Key 没有通过验证，旧 Key 仍会保留",
         BACKEND_UNAVAILABLE: "Provider 自动轮换暂时不可用",
-        BACKEND_FAILED: "Provider 没有完成请求，请稍后检查"
+        BACKEND_FAILED: "Provider 没有完成请求，请稍后检查",
+        KEY_GROUP_INVALID: "授权组名称或 Key 选择不正确",
+        KEY_GROUP_NOT_FOUND: "所选授权组已经不存在",
+        AGENT_NAME_INVALID: "Agent 名称只能包含字母、数字、点、横线和下划线",
+        AGENT_NAME_CONFLICT: "这个 Agent 名称已经存在",
+        AGENT_NOT_FOUND: "所选 Agent 不存在",
+        AGENT_UNAVAILABLE: "所选 Agent 当前不可授权",
+        AGENT_POLICY_INVALID: "Agent 授权内容不正确"
       }[code] || fallback || "请求没有完成";
     }
 
@@ -1299,6 +1685,147 @@
       return "自动轮换不可用";
     }
 
+    function managementSourceLabel(source) {
+      return {
+        "page-keychain": "已保存到本机钥匙串",
+        environment: "来自启动环境",
+        null: "尚未配置"
+      }[String(source)] || "尚未配置";
+    }
+
+    function renderAccessControls(summary) {
+      const groups = summary.groups || [];
+      const agents = summary.agents || [];
+      const editingGroup = state.editingGroup
+        ? groups.find(group => group.name === state.editingGroup)
+        : null;
+      const selectedKeyIds = new Set(
+        (editingGroup?.keys || []).map(key => key.key_id)
+      );
+      elements.groupKeyOptions.innerHTML = summary.keys.length
+        ? summary.keys.map(key => `
+            <label class="check-row">
+              <input type="checkbox" name="group-key"
+                value="${escapeHtml(key.key_id)}"
+                ${selectedKeyIds.has(key.key_id) ? "checked" : ""}>
+              <span>
+                <strong>${escapeHtml(key.key_name)}</strong>
+                <span class="muted small">
+                  ${escapeHtml(key.provider)} ·
+                  ${(key.bindings || []).map(binding => binding.env_var).join(", ") || "无环境变量"}
+                </span>
+              </span>
+            </label>
+          `).join("")
+        : `<div class="empty">先添加 Key，才能创建授权组。</div>`;
+      elements.groupSave.disabled = !summary.keys.length;
+
+      elements.groupEmpty.classList.toggle(
+        "hidden",
+        Boolean(groups.length)
+      );
+      elements.groupList.innerHTML = groups.map(group => `
+        <div class="group-item">
+          <div class="item-head">
+            <div>
+              <strong>${escapeHtml(group.name)}</strong>
+              <div class="muted small">
+                ${group.key_count} 个 Key ·
+                ${group.keys.map(key => escapeHtml(key.key_name)).join(", ")}
+              </div>
+            </div>
+            <div class="item-actions">
+              <button class="button ghost" type="button"
+                data-edit-group="${escapeHtml(group.name)}">
+                编辑成员
+              </button>
+              <button class="button ghost" type="button"
+                data-delete-group="${escapeHtml(group.name)}">
+                删除
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      elements.authorizeAgent.innerHTML = agents.length
+        ? agents.map(agent => `
+            <option value="${escapeHtml(agent.name)}">
+              ${escapeHtml(agent.name)} · ${escapeHtml(agent.status)}
+            </option>
+          `).join("")
+        : `<option value="">还没有可授权的 Agent</option>`;
+      elements.authorizeGroup.innerHTML = groups.length
+        ? groups.map(group => `
+            <option value="${escapeHtml(group.name)}">
+              ${escapeHtml(group.name)} · ${group.key_count} 个 Key
+            </option>
+          `).join("")
+        : `<option value="">还没有授权组</option>`;
+      elements.authorizeAgent.disabled = !agents.length || !groups.length;
+      elements.authorizeGroup.disabled = !agents.length || !groups.length;
+      elements.agentAuthorizeButton.disabled = !agents.length || !groups.length;
+      elements.agentClearButton.disabled = !agents.length;
+
+      elements.agentEmpty.classList.toggle(
+        "hidden",
+        Boolean(agents.length)
+      );
+      elements.agentList.innerHTML = agents.map(agent => `
+        <div class="agent-item">
+          <div class="item-head">
+            <div>
+              <strong>${escapeHtml(agent.name)}</strong>
+              <div class="muted small">
+                ${escapeHtml(agent.status)} ·
+                ${escapeHtml(agent.agent_id)}
+              </div>
+            </div>
+            <span class="status ${agent.status === "active" ? "ok" : "bad"}">
+              ${agent.status === "active" ? "可授权" : "已撤销"}
+            </span>
+          </div>
+          <div class="agent-rules">
+            ${agent.rules.length
+              ? agent.rules.map(rule => `
+                  <span>
+                    ${escapeHtml(rule.scope_type)}:${escapeHtml(rule.scope_value)} ·
+                    ${escapeHtml(rule.allowed_actions.join(", "))}
+                  </span>
+                `).join("")
+              : `<span>当前为默认拒绝，没有授权规则。</span>`}
+          </div>
+        </div>
+      `).join("");
+
+      elements.groupList
+        .querySelectorAll("button[data-edit-group]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            state.editingGroup = button.dataset.editGroup;
+            const group = groups.find(
+              candidate => candidate.name === state.editingGroup
+            );
+            elements.groupName.value = state.editingGroup || "";
+            renderAccessControls(summary);
+            setMessage(
+              elements.groupMessage,
+              group
+                ? `正在编辑 ${group.name}，可调整组内 Key。`
+                : ""
+            );
+            elements.groupName.focus();
+          });
+        });
+      elements.groupList
+        .querySelectorAll("button[data-delete-group]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            deleteGroup(button.dataset.deleteGroup);
+          });
+        });
+    }
+
     function renderSummary(summary) {
       elements.countTotal.textContent = summary.counts.total;
       elements.countAvailable.textContent = summary.counts.available;
@@ -1308,6 +1835,16 @@
         "hidden",
         summary.openrouter_management_key_present
       );
+      elements.managementStatus.textContent = managementSourceLabel(
+        summary.openrouter_management_key_source
+      );
+      elements.managementStatus.className =
+        `management-status${summary.openrouter_management_key_present ? " ok" : ""}`;
+      elements.managementRemove.classList.toggle(
+        "hidden",
+        summary.openrouter_management_key_source !== "page-keychain"
+      );
+      renderAccessControls(summary);
       elements.databasePath.textContent = summary.database_path || "";
 
       if (!summary.keys.length) {
@@ -1479,6 +2016,320 @@
             revokeHandoff(button.dataset.revokeCode);
           });
         });
+    }
+
+    async function saveManagementKey(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const secret = elements.managementSecret.value;
+      elements.managementSecret.value = "";
+      if (!secret) {
+        setMessage(
+          elements.managementMessage,
+          "请填写 OpenRouter 管理 Key。",
+          "error"
+        );
+        return;
+      }
+      state.busy = true;
+      elements.managementSave.disabled = true;
+      elements.managementSave.textContent = "正在验证…";
+      setMessage(
+        elements.managementMessage,
+        "正在用免费的 OpenRouter 管理接口验证。"
+      );
+      try {
+        const result = await api("/api/management/openrouter", {
+          method: "POST",
+          body: { secret_value: secret }
+        });
+        setMessage(
+          elements.managementMessage,
+          `验证通过，已保存到本机钥匙串。管理账号当前有 ${result.management_key_count} 个 Key。`,
+          "success"
+        );
+        showToast("OpenRouter 管理 Key 已保存");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) {
+          showUnauthenticated();
+        } else {
+          setMessage(elements.managementMessage, error.message, "error");
+        }
+      } finally {
+        elements.managementSecret.value = "";
+        state.busy = false;
+        elements.managementSave.disabled = false;
+        elements.managementSave.textContent = "验证并保存";
+      }
+    }
+
+    async function removeManagementKey() {
+      if (state.busy) return;
+      if (!window.confirm("从本机钥匙串移除 OpenRouter 管理 Key？")) return;
+      state.busy = true;
+      elements.managementRemove.disabled = true;
+      try {
+        const result = await api("/api/management/openrouter/remove", {
+          method: "POST",
+          body: {}
+        });
+        setMessage(
+          elements.managementMessage,
+          result.openrouter_management_key_present
+            ? `页面管理 Key 已移除，当前仍使用${managementSourceLabel(result.openrouter_management_key_source)}。`
+            : "OpenRouter 管理 Key 已从本机移除。",
+          "success"
+        );
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else setMessage(elements.managementMessage, error.message, "error");
+      } finally {
+        state.busy = false;
+        elements.managementRemove.disabled = false;
+      }
+    }
+
+    async function saveGroup(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const name = elements.groupName.value.trim();
+      const keyIds = [
+        ...elements.groupKeyOptions.querySelectorAll(
+          "input[name=group-key]:checked"
+        )
+      ].map(input => input.value);
+      if (!name) {
+        setMessage(elements.groupMessage, "请填写组名称。", "error");
+        return;
+      }
+      if (!keyIds.length) {
+        setMessage(elements.groupMessage, "请至少选择一把 Key。", "error");
+        return;
+      }
+      state.busy = true;
+      elements.groupSave.disabled = true;
+      elements.groupSave.textContent = "正在保存…";
+      setMessage(elements.groupMessage, "正在保存授权组成员。");
+      try {
+        const result = await api("/api/groups", {
+          method: "POST",
+          body: { name, key_ids: keyIds }
+        });
+        setMessage(
+          elements.groupMessage,
+          `授权组 ${result.group.name} 已保存，共 ${result.group.key_count} 个 Key。`,
+          "success"
+        );
+        state.editingGroup = result.group.name;
+        showToast("Key 授权组已保存");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else setMessage(elements.groupMessage, error.message, "error");
+      } finally {
+        state.busy = false;
+        elements.groupSave.disabled = false;
+        elements.groupSave.textContent = "保存授权组";
+      }
+    }
+
+    async function deleteGroup(name) {
+      if (!name || state.busy) return;
+      if (!window.confirm(`删除授权组“${name}”？相关 Agent 授权也会撤销。`)) {
+        return;
+      }
+      state.busy = true;
+      try {
+        const result = await api("/api/groups/delete", {
+          method: "POST",
+          body: { name }
+        });
+        if (state.editingGroup === name) {
+          state.editingGroup = null;
+          elements.groupName.value = "";
+        }
+        showToast(
+          `授权组已删除，撤销 ${result.group.agent_count_revoked} 个 Agent 授权`
+        );
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else setMessage(elements.groupMessage, error.message, "error");
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    async function registerAgent(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const name = elements.agentName.value.trim();
+      if (!name) {
+        setMessage(
+          elements.agentRegisterMessage,
+          "请填写 Agent 名称。",
+          "error"
+        );
+        return;
+      }
+      state.busy = true;
+      elements.agentRegisterButton.disabled = true;
+      elements.agentRegisterButton.textContent = "正在创建…";
+      setMessage(
+        elements.agentRegisterMessage,
+        "正在生成本机 Agent 凭证。"
+      );
+      try {
+        const result = await api("/api/agents/register", {
+          method: "POST",
+          body: { name }
+        });
+        state.issuedAgentCredential = result.credential;
+        elements.agentCredentialCopy.textContent =
+          `${result.agent.name} 的 Agent 凭证只显示这一次。`;
+        elements.agentCredentialValue.value = result.credential;
+        elements.agentName.value = "";
+        setMessage(
+          elements.agentRegisterMessage,
+          `${result.agent.name} 已登记。`,
+          "success"
+        );
+        elements.agentCredentialDialog.showModal();
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else {
+          setMessage(
+            elements.agentRegisterMessage,
+            error.message,
+            "error"
+          );
+        }
+      } finally {
+        state.busy = false;
+        elements.agentRegisterButton.disabled = false;
+        elements.agentRegisterButton.textContent = "创建 Agent 凭证";
+      }
+    }
+
+    async function copyAgentCredential() {
+      if (!state.issuedAgentCredential) return;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(state.issuedAgentCredential);
+        } else {
+          const helper = document.createElement("textarea");
+          helper.value = state.issuedAgentCredential;
+          helper.style.position = "fixed";
+          helper.style.opacity = "0";
+          document.body.appendChild(helper);
+          helper.select();
+          const copied = document.execCommand("copy");
+          helper.remove();
+          if (!copied) throw new Error("copy rejected");
+        }
+        showToast("Agent 凭证已复制");
+      } catch (_error) {
+        showToast("浏览器拒绝复制，请手动选择文本", true);
+      }
+    }
+
+    function closeAgentCredentialDialog() {
+      elements.agentCredentialValue.value = "";
+      elements.agentCredentialCopy.textContent = "";
+      state.issuedAgentCredential = null;
+      elements.agentCredentialDialog.close();
+    }
+
+    async function authorizeAgent(event) {
+      event.preventDefault();
+      if (state.busy) return;
+      const agentName = elements.authorizeAgent.value;
+      const groupName = elements.authorizeGroup.value;
+      const actions = [
+        ...document.querySelectorAll("input[name=group-actions]:checked")
+      ].map(input => input.value);
+      if (!agentName || !groupName || !actions.length) {
+        setMessage(
+          elements.agentAuthorizeMessage,
+          "请选择 Agent、授权组和至少一项操作。",
+          "error"
+        );
+        return;
+      }
+      state.busy = true;
+      elements.agentAuthorizeButton.disabled = true;
+      setMessage(
+        elements.agentAuthorizeMessage,
+        "正在保存 Agent 授权。"
+      );
+      try {
+        await api("/api/agents/authorize", {
+          method: "POST",
+          body: {
+            agent_name: agentName,
+            group_name: groupName,
+            allowed_actions: actions
+          }
+        });
+        setMessage(
+          elements.agentAuthorizeMessage,
+          `${agentName} 已获得 ${groupName} 的组授权。`,
+          "success"
+        );
+        showToast("Agent 组授权已保存");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else {
+          setMessage(
+            elements.agentAuthorizeMessage,
+            error.message,
+            "error"
+          );
+        }
+      } finally {
+        state.busy = false;
+        elements.agentAuthorizeButton.disabled = false;
+      }
+    }
+
+    async function clearAgentAuthorization() {
+      if (state.busy) return;
+      const agentName = elements.authorizeAgent.value;
+      if (!agentName) return;
+      if (!window.confirm(`清空 Agent“${agentName}”的全部授权规则？`)) {
+        return;
+      }
+      state.busy = true;
+      elements.agentClearButton.disabled = true;
+      try {
+        await api("/api/agents/authorize/clear", {
+          method: "POST",
+          body: { agent_name: agentName }
+        });
+        setMessage(
+          elements.agentAuthorizeMessage,
+          `${agentName} 的授权已清空。`,
+          "success"
+        );
+        showToast("Agent 授权已清空");
+        await loadSummary();
+      } catch (error) {
+        if (error.status === 401) showUnauthenticated();
+        else {
+          setMessage(
+            elements.agentAuthorizeMessage,
+            error.message,
+            "error"
+          );
+        }
+      } finally {
+        state.busy = false;
+        elements.agentClearButton.disabled = false;
+      }
     }
 
     async function addKey(event) {
@@ -1849,6 +2700,31 @@
     elements.loginButton.addEventListener("click", login);
     elements.logoutButton.addEventListener("click", logout);
     elements.refreshButton.addEventListener("click", loadSummary);
+    elements.managementForm.addEventListener("submit", saveManagementKey);
+    elements.managementRemove.addEventListener("click", removeManagementKey);
+    elements.groupForm.addEventListener("submit", saveGroup);
+    elements.agentRegisterForm.addEventListener("submit", registerAgent);
+    elements.agentAuthorizeForm.addEventListener("submit", authorizeAgent);
+    elements.agentClearButton.addEventListener(
+      "click",
+      clearAgentAuthorization
+    );
+    elements.agentCredentialCopyButton.addEventListener(
+      "click",
+      copyAgentCredential
+    );
+    elements.agentCredentialDone.addEventListener(
+      "click",
+      closeAgentCredentialDialog
+    );
+    elements.agentCredentialClose.addEventListener(
+      "click",
+      closeAgentCredentialDialog
+    );
+    elements.agentCredentialDialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      closeAgentCredentialDialog();
+    });
     elements.addForm.addEventListener("submit", addKey);
     elements.providerId.addEventListener("change", () => {
       const openrouter = elements.providerId.value === "openrouter";

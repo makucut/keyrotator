@@ -26,6 +26,10 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
   OpenRouter 自动轮换和带说明的交接码
 
+未发布的 `0.4.0` source candidate 增加了固定页面地址、页面内填写 OpenRouter
+管理 Key、跨 Provider 的命名 Key 组，以及把整组授权给一个固定 Agent。OpenRouter
+轮换仍需在页面手动确认，没有后台定时任务。
+
 `0.3.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
 
@@ -33,23 +37,22 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 本机图形页面
 
-公开版本可以用一条命令打开本机操作页面：
+`0.4.0` source candidate 可以用一条命令打开本机操作页面：
 
 ```bash
-uvx keyrotator operator serve --open
+uvx --from "$HOME/keyrotator" keyrotator operator serve --open
 ```
 
-页面只监听 `127.0.0.1`，敏感操作使用 Touch ID 或 Mac 密码确认。添加 Key、
-保存备用 Key、查看到期日和申请交接码都不需要记一长串命令。
+固定本地地址是 `http://127.0.0.1:8766/`。页面只监听 `127.0.0.1`，敏感操作
+使用 Touch ID 或 Mac 密码确认。OpenRouter 管理 Key 可以直接填在页面里，
+只保存到 macOS 钥匙串，之后不会再次显示。添加 Key、保存备用 Key、查看到期日
+和申请交接码都不需要记一长串命令。
+
+最新公开的 `0.3.0` 仍使用 `8765`，管理 Key 需要启动前注入。页面内管理 Key
+设置属于 `0.4.0`。
 
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
-
-需要固定版本时使用：
-
-```bash
-uvx --from 'keyrotator==0.3.0' keyrotator operator serve --open
-```
 
 ## 安装与运行
 
@@ -133,6 +136,10 @@ keyrotator exec --key <key-selector> --credential-fd <credential-fd> -- \
 
 子进程可以消费 Key 时优先使用 `exec`。只有调用方确实需要在内存中获得内容
 时才使用 `get`。
+
+`0.4.0` source candidate 的页面也可以创建命名组、跨 Provider 勾选 Key，并把
+整组授权给一个固定 Agent。Agent 仍只提交自己的凭证和精确 Key selector。组成员
+更新后，下一次请求立即生效；删除组会同时撤销指向该组的授权。
 
 ## 单 Key Handoff
 
@@ -232,7 +239,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 180 tests。剩余工作和顺序见
+当前基线为 188 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

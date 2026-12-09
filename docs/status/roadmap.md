@@ -10,7 +10,7 @@ Last updated: 2026-12-09
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Test baseline: 180 tests
+- Test baseline: 188 tests
 - Release state: GitHub/PyPI `0.3.0` publication is complete
 - Source verification: `origin/main` and tag `v0.3.0` identify the reviewed
   release source
@@ -25,7 +25,7 @@ Last updated: 2026-12-09
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
 | K4 Legacy shim | Complete | Source shim was removed in `cdcfd02`; `v0.2.1` was published with release/rollback evidence retained |
 | K5 Provider rotation | Live-verified candidate | OpenRouter create/verify/store/activate/delete passed a zero-cost real-account check; key-specific guardrails, post-cleanup rollback, and more Providers remain pending |
-| K6 Recovery and release | Partial | The local operator surface and `0.3.0` release are complete; unattended scheduling, recovery, sync, and provenance remain pending |
+| K6 Recovery and release | Partial | The operator surface includes a `0.4.0` candidate for management-key setup and grouped Agent authorization; unattended scheduling, recovery, sync, and provenance remain pending |
 
 ## Next Sequence
 
@@ -33,7 +33,8 @@ Last updated: 2026-12-09
 2. Add key-specific guardrail migration and post-cleanup rollback.
 3. Design additional Provider adapters behind fake transports.
 4. Decide whether due-key processing should run as an explicit unattended
-   service rather than while the operator page is open.
+   service. Current due dates inform the operator but never trigger Provider
+   calls automatically.
 5. Revisit recovery and sync; keep release pins aligned with future approved
    versions.
 

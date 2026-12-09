@@ -6,7 +6,7 @@ Last updated: 2026-12-09
 
 - Released version: `0.3.0`
 - Branch: `main`
-- Test baseline: 180 tests
+- Test baseline: 188 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.3.0`
@@ -27,6 +27,9 @@ Last updated: 2026-12-09
 - A loopback-only Chinese operator page with local human authentication,
   metadata inventory, write-only key intake, provider expiry/status, standby
   key activation, OpenRouter rotation, and described handoff codes.
+- `0.4.0` candidate additions: stable operator address, write-only Keychain
+  setup for the OpenRouter management key, named cross-Provider key groups, and
+  fixed-Agent group authorization from the operator page.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
@@ -39,6 +42,7 @@ Last updated: 2026-12-09
 - Key-specific OpenRouter guardrail assignments are not copied automatically.
 - Recovery, trusted-machine sync, unattended rotation scheduling, additional
   Provider adapters, and release hardening remain separate product work.
+- Rotation is explicit and on-demand; due dates do not trigger Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - PyPI and GitHub release pins are aligned on `0.3.0`.

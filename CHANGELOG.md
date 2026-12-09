@@ -42,6 +42,30 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- A write-only OpenRouter management-key setup form in the loopback operator
+  page. The validated credential is stored only in macOS Keychain and replaces
+  the need to remember environment setup for page-driven rotation.
+- A stable default operator address at `http://127.0.0.1:8766/`.
+- Named cross-Provider key groups stored in existing scope metadata with a
+  reserved operator-page namespace.
+- Operator-page registration of fixed Agent credentials and whole-group
+  authorization with explicit replacement semantics.
+- Group deletion revokes policies scoped to that group; membership changes take
+  effect on the next Agent request.
+
+### Security
+
+- The management key is never returned in HTML or JSON, written to SQLite or
+  audit metadata, placed in argv, or logged.
+- Environment injection remains available as a fallback when no page-managed
+  management key is stored.
+- Agent credentials remain salt/hash records; management keys and key values
+  remain outside SQLite, audit records, argv, and logs.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

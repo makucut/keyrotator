@@ -3,8 +3,10 @@ from __future__ import annotations
 import hashlib
 import http.client
 import io
+import inspect
 import json
 import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -16,17 +18,26 @@ from typing import Any, Mapping
 from unittest.mock import patch
 
 from keyrotator.auth.human import HumanAuthenticationResult
+from keyrotator.auth.credentials import AGENT_CREDENTIAL_ENV
 from keyrotator.auth.session import SessionManager
+from keyrotator.access.authorizer import Authorizer
+from keyrotator.cli.commands.exec import run_exec_command
 from keyrotator.cli.main import main
 from keyrotator.errors import HandoffDescriptionInvalidError
 from keyrotator.operator.server import (
     REQUEST_MARKER,
     SESSION_COOKIE,
     make_operator_server,
+    serve_operator,
+)
+from keyrotator.operator.management import (
+    OPENROUTER_MANAGEMENT_KEYCHAIN_SERVICE,
+    OpenRouterManagementKeyStore,
 )
 from keyrotator.operator.service import (
     LocalOperatorService,
     OperatorKeyConflictError,
+    OpenRouterManagementKeyInvalidError,
 )
 from keyrotator.providers.models import SecretMaterial
 from keyrotator.providers.openrouter import (
@@ -72,8 +83,41 @@ class MemorySecretStore:
     ) -> None:
         self.values.pop(f"{storage_service}.v{version}", None)
 
+    def read(
+        self,
+        *,
+        storage_service: str,
+        active_version: int,
+    ) -> str:
+        return self.values[f"{storage_service}.v{active_version}"]
+
     def exists(self, service: str) -> bool:
         return service in self.values
+
+
+class MemoryKeychain:
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    def exists(self, service: str) -> bool:
+        return service in self.values
+
+    def get_password(self, service: str) -> str:
+        return self.values[service]
+
+    def set_password(
+        self,
+        service: str,
+        value: str,
+        *,
+        label: str,
+        comment: str,
+    ) -> None:
+        del label, comment
+        self.values[service] = value
+
+    def delete_password(self, service: str) -> None:
+        self.values.pop(service, None)
 
 
 class SuccessfulAuthenticator:
@@ -87,6 +131,54 @@ class SuccessfulAuthenticator:
             authenticated=True,
             reason_code="HUMAN_AUTH_SUCCEEDED",
         )
+
+
+class MemoryManagementKeyStore:
+    def __init__(self) -> None:
+        self.page_value: str | None = None
+
+    def source(self) -> str | None:
+        if self.page_value:
+            return "page-keychain"
+        if os.environ.get(OPENROUTER_MANAGEMENT_KEY_ENV, "").strip():
+            return "environment"
+        return None
+
+    def credential(self) -> SecretMaterial | None:
+        value = self.page_value or os.environ.get(
+            OPENROUTER_MANAGEMENT_KEY_ENV,
+            "",
+        )
+        return SecretMaterial(value) if value else None
+
+    def set(self, value: str) -> None:
+        self.page_value = value
+
+    def remove(self) -> None:
+        self.page_value = None
+
+
+class StaticManagementKeyValidator:
+    def __init__(
+        self,
+        *,
+        count: int = 3,
+        error: Exception | None = None,
+    ) -> None:
+        self.count = count
+        self.error = error
+        self.calls = 0
+
+    def validate_management_credential(
+        self,
+        credential: SecretMaterial,
+    ) -> int:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        if not credential.reveal():
+            raise ProviderCredentialInvalidError("empty")
+        return self.count
 
 
 class StaticKeyInspector:
@@ -197,6 +289,8 @@ class OperatorServiceTests(unittest.TestCase):
             token_factory=lambda: self.token,
         )
         self.secrets = MemorySecretStore()
+        self.management_keys = MemoryManagementKeyStore()
+        self.management_validator = StaticManagementKeyValidator()
         self.inspector = StaticKeyInspector()
         self.rotation = RotationStub()
         self.authenticator = SuccessfulAuthenticator()
@@ -212,6 +306,8 @@ class OperatorServiceTests(unittest.TestCase):
             session_manager=self.session_manager,
             secret_store=self.secrets,
             keychain=self.secrets,
+            management_key_store=self.management_keys,
+            management_key_validator=self.management_validator,
             key_inspector=self.inspector,
             rotation_service=self.rotation,
             platform_name="Darwin",
@@ -305,6 +401,56 @@ class OperatorServiceTests(unittest.TestCase):
             )
         self.assertEqual(len(self.secrets.values), 1)
         self.assertNotIn(second_secret, self.secrets.values.values())
+
+    def test_management_key_is_validated_stored_and_removed_without_output(
+        self,
+    ) -> None:
+        self.add_openrouter_key()
+        management_secret = "management-" + "m" * 32
+        with patch.dict(
+            os.environ,
+            {OPENROUTER_MANAGEMENT_KEY_ENV: ""},
+            clear=False,
+        ):
+            result = self.service.set_openrouter_management_key(
+                self.token,
+                secret_value=management_secret,
+            )
+            summary = self.service.summary(self.token)
+            self.assertEqual(
+                summary["openrouter_management_key_source"],
+                "page-keychain",
+            )
+            self.assertTrue(summary["counts"]["rotation_ready"])
+            self.assertEqual(
+                self.management_keys.page_value,
+                management_secret,
+            )
+            self.assertNotIn(management_secret, json.dumps(result))
+            self.assertNotIn(management_secret, json.dumps(summary))
+            self.assertNotIn(
+                management_secret.encode(),
+                self.database.read_bytes(),
+            )
+            removed = self.service.remove_openrouter_management_key(
+                self.token
+            )
+        self.assertFalse(
+            removed["openrouter_management_key_present"]
+        )
+        self.assertIsNone(removed["openrouter_management_key_source"])
+        self.assertIsNone(self.management_keys.page_value)
+
+    def test_invalid_management_key_is_not_stored(self) -> None:
+        self.management_validator.error = ProviderCredentialInvalidError(
+            "invalid"
+        )
+        with self.assertRaises(OpenRouterManagementKeyInvalidError):
+            self.service.set_openrouter_management_key(
+                self.token,
+                secret_value="management-" + "x" * 32,
+            )
+        self.assertIsNone(self.management_keys.page_value)
 
     def test_manual_standby_is_staged_and_activated_with_cleanup_warning(self) -> None:
         first_secret = "manual-provider-" + "a" * 24
@@ -484,6 +630,36 @@ class FakeProviderTransport:
 
 
 class OpenRouterInspectionTests(unittest.TestCase):
+    def test_management_credential_validation_returns_metadata_only_count(
+        self,
+    ) -> None:
+        transport = FakeProviderTransport(
+            {
+                ("GET", "/keys"): [
+                    ProviderHttpResponse(
+                        status=200,
+                        body={
+                            "data": [
+                                {"hash": "one"},
+                                {"hash": "two"},
+                                {"hash": "three"},
+                            ]
+                        },
+                    )
+                ],
+            }
+        )
+        adapter = OpenRouterRotationAdapter(
+            transport=transport,
+            management_credential=lambda: None,
+        )
+        self.assertEqual(
+            adapter.validate_management_credential(
+                SecretMaterial("management-key-value")
+            ),
+            3,
+        )
+
     def test_credentials_are_verified_and_resource_link_is_non_secret(self) -> None:
         transport = FakeProviderTransport(
             {
@@ -563,6 +739,42 @@ class OpenRouterInspectionTests(unittest.TestCase):
             )
 
 
+class ManagementKeyStoreTests(unittest.TestCase):
+    def test_page_key_precedes_environment_and_falls_back_after_removal(
+        self,
+    ) -> None:
+        keychain = MemoryKeychain()
+        store = OpenRouterManagementKeyStore(
+            keychain=keychain,
+            environ={
+                OPENROUTER_MANAGEMENT_KEY_ENV: "environment-management-key"
+            },
+        )
+        self.assertEqual(store.source(), "environment")
+        self.assertEqual(
+            store.credential().reveal(),
+            "environment-management-key",
+        )
+
+        store.set("page-management-key")
+        self.assertEqual(store.source(), "page-keychain")
+        self.assertEqual(
+            store.credential().reveal(),
+            "page-management-key",
+        )
+        self.assertIn(
+            OPENROUTER_MANAGEMENT_KEYCHAIN_SERVICE,
+            keychain.values,
+        )
+
+        store.remove()
+        self.assertEqual(store.source(), "environment")
+        self.assertEqual(
+            store.credential().reveal(),
+            "environment-management-key",
+        )
+
+
 class OperatorHTTPTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -571,6 +783,8 @@ class OperatorHTTPTests(unittest.TestCase):
         self.clock = MutableClock()
         self.token = "http-operator-session-" + ("h" * 40)
         self.secrets = MemorySecretStore()
+        self.management_keys = MemoryManagementKeyStore()
+        self.management_validator = StaticManagementKeyValidator()
         self.inspector = StaticKeyInspector()
         self.session_manager = SessionManager(
             self.database,
@@ -583,6 +797,8 @@ class OperatorHTTPTests(unittest.TestCase):
             session_manager=self.session_manager,
             secret_store=self.secrets,
             keychain=self.secrets,
+            management_key_store=self.management_keys,
+            management_key_validator=self.management_validator,
             key_inspector=self.inspector,
             rotation_service=RotationStub(),
             platform_name="Darwin",
@@ -762,6 +978,270 @@ class OperatorHTTPTests(unittest.TestCase):
             "revoked",
         )
 
+    def test_management_key_setup_and_removal_through_page_api(self) -> None:
+        cookie = self.login_cookie()
+        secret = "management-" + "p" * 32
+        status, _headers, body = self.request(
+            "POST",
+            "/api/management/openrouter",
+            body={"secret_value": secret},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, body)
+        payload = json.loads(body)
+        self.assertEqual(payload["management_key_count"], 3)
+        self.assertEqual(
+            payload["openrouter_management_key_source"],
+            "page-keychain",
+        )
+
+        status, _headers, summary_body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, summary_body)
+        self.assertEqual(
+            json.loads(summary_body)[
+                "openrouter_management_key_source"
+            ],
+            "page-keychain",
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/management/openrouter/remove",
+            body={},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, body)
+        self.assertFalse(
+            json.loads(body)["openrouter_management_key_present"]
+        )
+
+    def test_agent_registration_group_authorization_and_revocation(
+        self,
+    ) -> None:
+        cookie = self.login_cookie()
+        alpha = self.service.add_key(
+            self.token,
+            key_name="group-alpha",
+            provider_id="alpha-provider",
+            secret_value="alpha-" + "a" * 32,
+            env_var="ALPHA_API_KEY",
+            due_in_days=30,
+        )
+        beta = self.service.add_key(
+            self.token,
+            key_name="group-beta",
+            provider_id="beta-provider",
+            secret_value="beta-" + "b" * 32,
+            env_var="BETA_API_KEY",
+            due_in_days=30,
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/register",
+            body={"name": "group-worker"},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201)
+        registered = json.loads(body)
+        credential = registered["credential"]
+        self.assertNotIn(
+            credential.encode(),
+            self.database.read_bytes(),
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/groups",
+            body={
+                "name": "makucut-dev",
+                "key_ids": [
+                    alpha["key"]["key_id"],
+                    beta["key"]["key_id"],
+                ],
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            json.loads(body)["group"]["key_count"],
+            2,
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/authorize",
+            body={
+                "agent_name": "group-worker",
+                "group_name": "makucut-dev",
+                "allowed_actions": ["inventory", "exec"],
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(credential, body)
+
+        authorizer = Authorizer(self.database)
+        identity = authorizer.authenticate_agent(credential)
+        inventory = authorizer.inventory(identity)
+        self.assertEqual(inventory["count"], 2)
+        self.assertEqual(
+            {key["key_name"] for key in inventory["keys"]},
+            {"group-alpha", "group-beta"},
+        )
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        code = run_exec_command(
+            [
+                "--key",
+                "group-alpha",
+                "--key",
+                "group-beta",
+                "--",
+                sys.executable,
+                "-c",
+                (
+                    "import json,os;"
+                    "print(json.dumps({"
+                    "'alpha': bool(os.environ.get('ALPHA_API_KEY')),"
+                    "'beta': bool(os.environ.get('BETA_API_KEY'))"
+                    "}))"
+                ),
+            ],
+            prog="keyrotator",
+            authorizer=authorizer,
+            secret_store=self.secrets,
+            environ={AGENT_CREDENTIAL_ENV: credential},
+            stdout=stdout,
+            stderr=stderr,
+        )
+        self.assertEqual((code, stderr.getvalue()), (0, ""))
+        self.assertEqual(
+            json.loads(stdout.getvalue()),
+            {"alpha": True, "beta": True},
+        )
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/authorize/clear",
+            body={"agent_name": "group-worker"},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(authorizer.inventory(identity)["count"], 0)
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/agents/authorize",
+            body={
+                "agent_name": "group-worker",
+                "group_name": "makucut-dev",
+                "allowed_actions": ["inventory", "exec"],
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+
+        status, _headers, summary_body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(credential, summary_body)
+        summary = json.loads(summary_body)
+        self.assertEqual(summary["groups"][0]["name"], "makucut-dev")
+        self.assertEqual(summary["agents"][0]["name"], "group-worker")
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/groups/delete",
+            body={"name": "makucut-dev"},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            json.loads(body)["group"]["agent_count_revoked"],
+            1,
+        )
+        self.assertEqual(authorizer.inventory(identity)["count"], 0)
+
+    def test_group_namespace_does_not_expose_or_delete_project_scope(
+        self,
+    ) -> None:
+        cookie = self.login_cookie()
+        alpha = self.service.add_key(
+            self.token,
+            key_name="namespace-alpha",
+            provider_id="alpha-provider",
+            secret_value="namespace-" + "a" * 32,
+            env_var="NAMESPACE_API_KEY",
+            due_in_days=30,
+        )
+        key_id = alpha["key"]["key_id"]
+        with database_connection(self.database) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO key_scope_memberships (
+                    key_id, scope_type, scope_value
+                )
+                VALUES (?, 'project', 'existing-project')
+                """,
+                (key_id,),
+            )
+            connection.commit()
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/groups",
+            body={"name": "visual-group", "key_ids": [key_id]},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+
+        status, _headers, summary_body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        summary = json.loads(summary_body)
+        self.assertEqual(
+            {group["name"] for group in summary["groups"]},
+            {"visual-group"},
+        )
+
+        status, _headers, _body = self.request(
+            "POST",
+            "/api/groups/delete",
+            body={"name": "visual-group"},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            preserved = connection.execute(
+                """
+                SELECT 1
+                FROM key_scope_memberships
+                WHERE key_id = ?
+                  AND scope_type = 'project'
+                  AND scope_value = 'existing-project'
+                """,
+                (key_id,),
+            ).fetchone()
+        self.assertIsNotNone(preserved)
+
     def test_host_header_and_request_size_are_rejected(self) -> None:
         connection = http.client.HTTPConnection(
             "127.0.0.1",
@@ -805,6 +1285,10 @@ class OperatorHTTPTests(unittest.TestCase):
 
 
 class OperatorCommandTests(unittest.TestCase):
+    def test_default_operator_address_uses_stable_port(self) -> None:
+        default = inspect.signature(serve_operator).parameters["port"].default
+        self.assertEqual(default, 8766)
+
     def test_help_lists_operator_without_restoring_dashboard(self) -> None:
         stdout = io.StringIO()
         with redirect_stdout(stdout):

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import platform
 import re
 import secrets
@@ -30,14 +29,19 @@ from keyrotator.errors import (
     KeyrotatorError,
 )
 from keyrotator.keychain import KeychainClient
+from keyrotator.operator.groups import KeyGroupService
+from keyrotator.operator.management import OpenRouterManagementKeyStore
 from keyrotator.providers.models import SecretMaterial
 from keyrotator.providers.openrouter import (
-    OPENROUTER_MANAGEMENT_KEY_ENV,
     OpenRouterCredentialInspection,
     OpenRouterRotationAdapter,
     ProviderCredentialInvalidError,
 )
 from keyrotator.rotation.service import RotationService
+from keyrotator.rotation.backends import (
+    BackendRegistration,
+    default_backend_registry,
+)
 from keyrotator.state.audit import AuditService, append_event
 from keyrotator.state.db import database_connection
 from keyrotator.state.handoff import HandoffCodeRepository
@@ -77,6 +81,10 @@ class OperatorKeyConflictError(KeyrotatorError):
 
 class OperatorKeyValidationError(KeyrotatorError):
     code = "OPERATOR_KEY_VALIDATION_FAILED"
+
+
+class OpenRouterManagementKeyInvalidError(KeyrotatorError):
+    code = "OPENROUTER_MANAGEMENT_KEY_INVALID"
 
 
 class OperatorRotationUnavailableError(KeyrotatorError):
@@ -144,6 +152,28 @@ class KeyInspectorProtocol(Protocol):
         """Validate a Provider key without returning its plaintext."""
 
 
+class ManagementKeyStoreProtocol(Protocol):
+    def source(self) -> str | None:
+        """Return a non-secret source label."""
+
+    def credential(self) -> SecretMaterial | None:
+        """Return the protected management credential when available."""
+
+    def set(self, value: str) -> None:
+        """Persist the management credential without logging it."""
+
+    def remove(self) -> None:
+        """Remove the locally persisted management credential."""
+
+
+class ManagementKeyValidatorProtocol(Protocol):
+    def validate_management_credential(
+        self,
+        credential: SecretMaterial,
+    ) -> int:
+        """Validate a management credential and return its key count."""
+
+
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
@@ -180,9 +210,12 @@ class LocalOperatorService:
         session_manager: SessionManager | None = None,
         secret_store: SecretWrite | None = None,
         keychain: SecretPresenceProtocol | None = None,
+        management_key_store: ManagementKeyStoreProtocol | None = None,
+        management_key_validator: ManagementKeyValidatorProtocol | None = None,
         key_inspector: KeyInspectorProtocol | None = None,
         rotation_service: RotationProtocol | None = None,
         handoff_service: HandoffProtocol | None = None,
+        group_service: KeyGroupService | None = None,
         platform_name: str | None = None,
         clock: Callable[[], datetime] | None = None,
         session_ttl_seconds: int = 15 * 60,
@@ -202,12 +235,39 @@ class LocalOperatorService:
             secret_store or MacOSKeychainSecretStore()
         )
         self.keychain = keychain or KeychainClient()
-        self.key_inspector = key_inspector or OpenRouterRotationAdapter()
-        self.rotation_service = rotation_service or RotationService(
-            self.database_path,
-            secret_store=self.secret_store,
-            clock=clock,
+        self.management_key_store = (
+            management_key_store
+            or OpenRouterManagementKeyStore(
+                keychain=(
+                    self.keychain
+                    if isinstance(self.keychain, KeychainClient)
+                    else None
+                )
+            )
         )
+        openrouter_adapter = OpenRouterRotationAdapter(
+            management_credential=self.management_key_store.credential,
+        )
+        self.key_inspector = key_inspector or openrouter_adapter
+        self.management_key_validator = (
+            management_key_validator or openrouter_adapter
+        )
+        if rotation_service is not None:
+            self.rotation_service = rotation_service
+        else:
+            backends = default_backend_registry()
+            backends["openrouter"] = BackendRegistration(
+                name="openrouter",
+                kind="provider-api",
+                adapter=openrouter_adapter,
+                persist_secret=True,
+            )
+            self.rotation_service = RotationService(
+                self.database_path,
+                secret_store=self.secret_store,
+                backends=backends,
+                clock=clock,
+            )
         handoff_authorizer = Authorizer(
             self.database_path,
             session_database_path=self.session_database_path,
@@ -215,6 +275,10 @@ class LocalOperatorService:
         self.handoff_service = handoff_service or HandoffService(
             self.database_path,
             authorizer=handoff_authorizer,
+            clock=clock,
+        )
+        self.group_service = group_service or KeyGroupService(
+            self.database_path,
             clock=clock,
         )
         self.platform_name = platform_name or platform.system()
@@ -361,7 +425,8 @@ class LocalOperatorService:
         available_count = 0
         rotation_ready_count = 0
         due_count = 0
-        management_key_present = self._management_key_present()
+        management_key_source = self.management_key_store.source()
+        management_key_present = management_key_source is not None
         for key in keys:
             version_row = (
                 versions.get((key.key_id, int(key.active_version)))
@@ -490,6 +555,7 @@ class LocalOperatorService:
             "openrouter_management_key_present": (
                 management_key_present
             ),
+            "openrouter_management_key_source": management_key_source,
             "active_session_count": (
                 int(session_row["count"]) if session_row is not None else 0
             ),
@@ -500,6 +566,8 @@ class LocalOperatorService:
                 "due": due_count,
             },
             "keys": safe_keys,
+            "groups": self.group_service.list_groups(),
+            "agents": self.group_service.list_agents(),
             "handoff_codes": handoff_codes,
             "audit": audit_events,
             "secret_values": "never_returned",
@@ -519,6 +587,219 @@ class LocalOperatorService:
             return "due"
         return "current"
 
+    def set_openrouter_management_key(
+        self,
+        token: str | None,
+        *,
+        secret_value: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        value = self._secret_value(secret_value)
+        try:
+            key_count = self.management_key_validator.validate_management_credential(
+                SecretMaterial(value)
+            )
+        except (
+            ProviderCredentialInvalidError,
+            OSError,
+            RuntimeError,
+            ValueError,
+        ):
+            raise OpenRouterManagementKeyInvalidError(
+                "the OpenRouter management key could not be verified"
+            ) from None
+
+        replaced = self.management_key_store.source() == "page-keychain"
+        try:
+            self.management_key_store.set(value)
+        except Exception:
+            raise OperatorInputInvalidError(
+                "the OpenRouter management key could not be stored"
+            ) from None
+        finally:
+            value = ""
+
+        occurred_at = _timestamp(self.now())
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    append_event(
+                        connection,
+                        occurred_at=occurred_at,
+                        actor_type="human",
+                        actor_id="local-user",
+                        action="openrouter.management-key.set",
+                        result="success",
+                        metadata={
+                            "source": "operator-page",
+                            "replaced": replaced,
+                            "management_key_count": key_count,
+                        },
+                    )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+        except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
+            try:
+                self.management_key_store.remove()
+            except Exception:
+                pass
+            raise OperatorInputInvalidError(
+                "the OpenRouter management key audit could not be recorded"
+            ) from None
+        return {
+            "ok": True,
+            "openrouter_management_key_present": True,
+            "openrouter_management_key_source": "page-keychain",
+            "management_key_count": key_count,
+            "secret_values": "never_returned",
+        }
+
+    def remove_openrouter_management_key(
+        self,
+        token: str | None,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        source_before = self.management_key_store.source()
+        if source_before != "page-keychain":
+            return {
+                "ok": True,
+                "removed": False,
+                "openrouter_management_key_present": (
+                    source_before is not None
+                ),
+                "openrouter_management_key_source": source_before,
+                "secret_values": "never_returned",
+            }
+        try:
+            self.management_key_store.remove()
+        except Exception:
+            raise OperatorInputInvalidError(
+                "the OpenRouter management key could not be removed"
+            ) from None
+        occurred_at = _timestamp(self.now())
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                append_event(
+                    connection,
+                    occurred_at=occurred_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="openrouter.management-key.remove",
+                    result="success",
+                    metadata={"source": "operator-page"},
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        source_after = self.management_key_store.source()
+        return {
+            "ok": True,
+            "removed": True,
+            "openrouter_management_key_present": (
+                source_after is not None
+            ),
+            "openrouter_management_key_source": source_after,
+            "secret_values": "never_returned",
+        }
+
+    def replace_key_group(
+        self,
+        token: str | None,
+        *,
+        name: object,
+        key_ids: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(name, str) or not isinstance(key_ids, list):
+            raise OperatorInputInvalidError("key group input is invalid")
+        group = self.group_service.replace_group(
+            name=name,
+            key_ids=key_ids,
+        )
+        return {
+            "ok": True,
+            "group": group,
+            "secret_values": "never_returned",
+        }
+
+    def delete_key_group(
+        self,
+        token: str | None,
+        *,
+        name: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(name, str):
+            raise OperatorInputInvalidError("key group input is invalid")
+        return {
+            "ok": True,
+            "group": self.group_service.delete_group(name=name),
+            "secret_values": "never_returned",
+        }
+
+    def register_agent(
+        self,
+        token: str | None,
+        *,
+        name: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(name, str):
+            raise OperatorInputInvalidError("agent name is invalid")
+        return {
+            "ok": True,
+            **self.group_service.register_agent(name=name),
+        }
+
+    def authorize_agent_group(
+        self,
+        token: str | None,
+        *,
+        agent_name: object,
+        group_name: object,
+        allowed_actions: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if (
+            not isinstance(agent_name, str)
+            or not isinstance(group_name, str)
+            or not isinstance(allowed_actions, list)
+        ):
+            raise OperatorInputInvalidError(
+                "agent group authorization input is invalid"
+            )
+        return {
+            "ok": True,
+            **self.group_service.set_group_authorization(
+                agent_name=agent_name,
+                group_name=group_name,
+                allowed_actions=allowed_actions,
+            ),
+            "secret_values": "never_returned",
+        }
+
+    def clear_agent_authorization(
+        self,
+        token: str | None,
+        *,
+        agent_name: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(agent_name, str):
+            raise OperatorInputInvalidError("agent name is invalid")
+        return {
+            "ok": True,
+            **self.group_service.clear_agent_policy(
+                agent_name=agent_name,
+            ),
+            "secret_values": "never_returned",
+        }
+
     @staticmethod
     def _rotation_reason(
         *,
@@ -536,12 +817,6 @@ class LocalOperatorService:
         if not management_key_present:
             return "management-key-missing"
         return "ready"
-
-    @staticmethod
-    def _management_key_present() -> bool:
-        return bool(
-            os.environ.get(OPENROUTER_MANAGEMENT_KEY_ENV, "").strip()
-        )
 
     def add_key(
         self,
@@ -719,7 +994,7 @@ class LocalOperatorService:
                 "rotation_ready": bool(
                     provider_resource_id
                     and clean_provider == "openrouter"
-                    and self._management_key_present()
+                    and self.management_key_store.source() is not None
                 ),
             },
             "secret_values": "never_returned",
@@ -1274,7 +1549,7 @@ class LocalOperatorService:
             raise OperatorRotationUnavailableError(
                 "automatic rotation currently supports OpenRouter only"
             )
-        if not self._management_key_present():
+        if self.management_key_store.source() is None:
             raise OperatorRotationUnavailableError(
                 "the OpenRouter management key is not available"
             )

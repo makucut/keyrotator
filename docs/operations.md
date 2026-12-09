@@ -47,13 +47,15 @@ See [deployment.md](deployment.md) for the combined `makucut-keys` command.
 
 ## Operator Page
 
-Start the published loopback-only human surface:
+Start the `0.4.0` source-candidate loopback human surface:
 
 ```bash
-uvx keyrotator operator serve --open
+uvx --from "$HOME/keyrotator" keyrotator operator serve --open
 ```
 
-The page binds to `127.0.0.1` and requires a local human session before writes.
+The page binds to `127.0.0.1:8766` and requires a local human session before
+writes. The OpenRouter management key can be saved in the page. It is written
+only to Keychain and is never returned by the page.
 It supports metadata inventory, write-only key intake, due dates, standby key
 activation, OpenRouter plan/apply, and described handoff codes. The detailed
 Chinese workflow is in

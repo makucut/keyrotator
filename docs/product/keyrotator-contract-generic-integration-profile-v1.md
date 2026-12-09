@@ -210,9 +210,11 @@ Two backend classes are registered:
 - `generic-fixture` for network-free contract tests.
 - `openrouter` for the OpenRouter Management API.
 
-The OpenRouter adapter reads `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through
-protected environment injection. Live Provider calls require separate human
-authorization and are excluded from the default suite.
+The operator page can store the OpenRouter management credential in macOS
+Keychain. CLI-driven OpenRouter rotation keeps
+`KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` as its protected environment fallback.
+Live Provider calls require separate human authorization and are excluded from
+the default suite.
 
 ### Request inputs
 
