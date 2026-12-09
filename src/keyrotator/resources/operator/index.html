@@ -1934,17 +1934,6 @@
           });
         });
 
-      elements.agentList
-        .querySelectorAll("button[data-agent-handoffs]")
-        .forEach(button => {
-          button.addEventListener("click", () => {
-            const agent = agents.find(
-              candidate => candidate.name === button.dataset.agentHandoffs
-            );
-            if (agent) openAgentHandoffDialog(agent);
-          });
-        });
-
       elements.agentEmpty.classList.toggle(
         "hidden",
         Boolean(agents.length)
@@ -3084,6 +3073,14 @@
     elements.agentCredentialDialog.addEventListener("cancel", event => {
       event.preventDefault();
       closeAgentCredentialDialog();
+    });
+    elements.agentList.addEventListener("click", event => {
+      const button = event.target.closest("button[data-agent-handoffs]");
+      if (!button) return;
+      const agent = (state.summary?.agents || []).find(
+        candidate => candidate.name === button.dataset.agentHandoffs
+      );
+      if (agent) openAgentHandoffDialog(agent);
     });
     elements.keyEditForm.addEventListener("submit", updateKeyMetadata);
     elements.keyEditCancel.addEventListener("click", closeKeyEditDialog);
