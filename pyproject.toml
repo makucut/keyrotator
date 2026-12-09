@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "keyrotator"
 version = "0.2.1"
-description = "Local API key rotation, backup, and no-secret agent access for macOS"
+description = "Local API key lifecycle management and no-secret Agent access"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.urls]
-Homepage = "https://makucut.com"
+Homepage = "https://github.com/makucut/keyrotator"
 
 [project.scripts]
 keyrotator = "keyrotator.cli.main:main"
@@ -24,7 +24,5 @@ include = ["keyrotator*"]
 [tool.setuptools.package-data]
 "keyrotator.resources" = [
     "schema.json",
-    "examples/bootstrap.json",
-    "examples/rotation-registry.example.json",
     "skills/keyrotator-secrets/*.md",
 ]

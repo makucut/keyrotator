@@ -11,12 +11,10 @@ from typing import Iterator
 RESOURCE_PACKAGE = "keyrotator.resources"
 
 SKILL_RESOURCE = "skills/keyrotator-secrets/SKILL.md"
-REGISTRY_RESOURCE = "examples/rotation-registry.example.json"
 SCHEMA_RESOURCE = "schema.json"
 
 REQUIRED_RESOURCES = (
     SKILL_RESOURCE,
-    REGISTRY_RESOURCE,
     SCHEMA_RESOURCE,
 )
 

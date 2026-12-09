@@ -55,6 +55,28 @@ class KeychainTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             client.exists("io.keyrotator.test")
 
+    def test_set_password_uses_generic_account_name(self) -> None:
+        commands: list[tuple[list[str], str]] = []
+
+        def fake_runner(
+            command: list[str],
+            **options: object,
+        ) -> SimpleNamespace:
+            commands.append((command, str(options.get("input", ""))))
+            return SimpleNamespace(returncode=0)
+
+        client = KeychainClient(runner=fake_runner)
+        client.set_password(
+            "io.keyrotator.test",
+            "synthetic-value",
+            label="Synthetic label",
+            comment="Synthetic comment",
+        )
+
+        self.assertEqual(commands[0][0], ["security", "-i"])
+        self.assertIn('-a "keyrotator"', commands[0][1])
+        self.assertNotIn("makucut", commands[0][1].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

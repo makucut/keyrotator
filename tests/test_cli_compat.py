@@ -43,15 +43,11 @@ class RemovedMakucutSurfaceTests(unittest.TestCase):
         self.assertIn("makucut-keys", payload["replacement"])
         self.assertNotIn("http://127.0.0.1:8787", stdout.getvalue())
 
-    def test_keyrotator_has_one_makucut_console_entry_owner(self) -> None:
+    def test_keyrotator_owns_only_its_console_entry(self) -> None:
         keyrotator = tomllib.loads((ROOT / "pyproject.toml").read_text())
-        independent = tomllib.loads(
-            (ROOT.parent / "makucut-keys" / "pyproject.toml").read_text()
-        )
-        self.assertNotIn("makucut-keys", keyrotator["project"]["scripts"])
         self.assertEqual(
-            independent["project"]["scripts"]["makucut-keys"],
-            "makucut_keys.cli:main",
+            keyrotator["project"]["scripts"],
+            {"keyrotator": "keyrotator.cli.main:main"},
         )
         self.assertEqual(
             keyrotator["tool"]["setuptools"]["packages"]["find"]["include"],

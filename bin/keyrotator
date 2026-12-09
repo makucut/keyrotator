@@ -12,8 +12,8 @@ done
 ROOT="$(cd -P "$(dirname "$SOURCE_PATH")/.." && pwd)"
 export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 
-if [[ -n "${MAKUCUT_PYTHON:-}" ]]; then
-  exec "$MAKUCUT_PYTHON" -m keyrotator "$@"
+if [[ -n "${KEYROTATOR_PYTHON:-}" ]]; then
+  exec "$KEYROTATOR_PYTHON" -m keyrotator "$@"
 fi
 
 for candidate in python3.15 python3.14 python3.13 python3.12 python3.11 python3; do

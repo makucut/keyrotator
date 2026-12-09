@@ -50,7 +50,7 @@ class KeychainClient:
     ) -> None:
         hex_value = value.encode("utf-8").hex()
         command = (
-            f'add-generic-password -U -a "makucut" -s "{service}" '
+            f'add-generic-password -U -a "keyrotator" -s "{service}" '
             f'-l "{label}" -j "{comment}" -X "{hex_value}"\n'
         )
         result = self._runner(
