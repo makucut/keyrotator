@@ -15,7 +15,7 @@
 在 macOS 本机运行：
 
 ```bash
-uvx --from "$HOME/keyrotator" keyrotator operator serve --open
+uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
 ```
 
 没有使用 `--open` 时，手动访问终端打印的地址，默认是：
@@ -27,7 +27,7 @@ http://127.0.0.1:8766
 如果端口被占用，让系统自动选择端口：
 
 ```bash
-uvx --from "$HOME/keyrotator" keyrotator operator serve --port 0 --open
+uvx --from 'keyrotator==0.4.0' keyrotator operator serve --port 0 --open
 ```
 
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，

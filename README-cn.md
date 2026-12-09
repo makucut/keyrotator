@@ -41,7 +41,7 @@ OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 本机操作页面可以用一条命令打开：
 
 ```bash
-uvx --from "$HOME/keyrotator" keyrotator operator serve --open
+uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
 ```
 
 固定本地地址是 `http://127.0.0.1:8766/`。页面只监听 `127.0.0.1`，敏感操作

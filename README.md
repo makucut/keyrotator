@@ -91,7 +91,7 @@ Local development can also use:
 The human-facing page opens with one command:
 
 ```bash
-uvx --from . keyrotator operator serve --open
+uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
 ```
 
 The stable local address is `http://127.0.0.1:8766/`. After Touch ID or Mac

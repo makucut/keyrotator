@@ -9,6 +9,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from keyrotator.resources import SKILL_RESOURCE, read_resource_bytes
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,6 +28,12 @@ def _ignore_artifacts(
 
 
 class PackageArtifactTests(unittest.TestCase):
+    def test_published_skill_matches_packaged_skill(self) -> None:
+        published = (ROOT / "skills/keyrotator-secrets/SKILL.md").read_bytes()
+        packaged = read_resource_bytes(SKILL_RESOURCE)
+
+        self.assertEqual(published, packaged)
+
     @unittest.skipUnless(shutil.which("uv"), "uv is required for package checks")
     def test_clean_build_excludes_python_caches_and_cross_project_code(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

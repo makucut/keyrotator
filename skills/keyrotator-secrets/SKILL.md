@@ -11,14 +11,14 @@ access boundary for managed keys.
 The current CLI implements Contract v1 and the additive
 `generic-integration.v1` profile: fixed Agent credentials, stored policy
 scopes, single-key handoff codes, protected `get`/`exec`, metadata-only audit,
-and OpenRouter Provider rotation in the `0.3.0` source candidate.
+and OpenRouter Provider rotation in keyrotator `0.4.0`.
 
 ## Runtime
 
 Use one of these launchers:
 
 - Local checkout: `uvx --from . keyrotator ...`
-- Pinned release: `uvx --from 'keyrotator==0.2.1' keyrotator ...`
+- Pinned release: `uvx --from 'keyrotator==0.4.0' keyrotator ...`
 - Installed tool: `keyrotator ...`
 - Combined consumer: `uvx --from /path/to/makucut-keys --with /path/to/keyrotator makucut-keys ...`
 
@@ -38,8 +38,9 @@ Run the relevant `--help` before using an unfamiliar command.
 - Never persist or print plaintext keys, Agent credentials, session tokens, or
   handoff codes in repositories, logs, prompts, screenshots, argv, shell
   history, commits, task records, or output.
-- Supply `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through protected environment
-  injection. Never put it in argv or write it into a shell script.
+- Supply the OpenRouter management key through the local operator page
+  (Keychain) or protected environment injection. Never put it in argv or write
+  it into a shell script.
 - Use protected stdin or a dedicated FD for credentials and handoff codes.
 - A selector identifies a key; it does not authenticate or authorize the
   caller.
@@ -50,8 +51,22 @@ Run the relevant `--help` before using an unfamiliar command.
 ### Fixed Agent Credential
 
 A human registers each Agent with one credential and a stored long-lived scope.
-The scope may cover a personal key set, a Provider family, a project, or all
-managed keys.
+The scope may cover a personal key set, a Provider family, a project, all
+managed keys, or a named page-created key
+group. Group membership changes take effect on the next request.
+
+The preferred page flow issues a short-lived one-time receive code instead of
+showing the fixed credential. The Agent redeems it with protected stdin and a
+dedicated output descriptor:
+
+```bash
+keyrotator agents redeem \
+  --receive-code-stdin \
+  --credential-fd <credential-fd>
+```
+
+The receive code is sensitive until redeemed or expired. Never put it in argv,
+chat, logs, repositories, or task records.
 
 Normal requests submit only the credential and selector. An Agent must never
 submit, choose, override, or widen its scope. Scope changes require human
