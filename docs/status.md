@@ -5,12 +5,12 @@ Last updated: 2026-12-09
 ## Baseline
 
 - Version: `0.2.1`
-- Branch: local `main`
+- Branch: `main`; synchronized with `origin/main`
 - Test baseline: 158 tests
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: not performed
-- Remote handoff push: pending against `origin/main` `2972d13`
+- Remote handoff state: synchronized with `origin/main`
 
 ## Implemented
 

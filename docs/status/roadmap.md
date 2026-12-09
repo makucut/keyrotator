@@ -5,14 +5,13 @@ Last updated: 2026-12-09
 ## Current Baseline
 
 - Version: `0.2.1`
-- Branch: local `main`; handoff push pending against `origin/main` `2972d13`
+- Branch: `main`; synchronized with `origin/main`
 - Product direction: generic, local-first key lifecycle and no-secret access
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
 - Test baseline: 158 tests
-- Release state: local wheel/sdist and local `uvx`; handoff push pending;
-  not published
+- Release state: source synchronized to `origin/main`; package not published
 
 ## Workstreams
 
@@ -28,8 +27,7 @@ Last updated: 2026-12-09
 
 ## Next Sequence
 
-1. Push the reviewed handoff commit to `origin/main` after the final
-   verification.
+1. Approve a release channel and tag when publication is authorized.
 2. Resolve the frozen Contract v1 legacy wording through the approved contract
    process; do not silently rewrite frozen v1.
 3. Design and test real Provider adapters with fake transports.
