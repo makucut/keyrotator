@@ -119,6 +119,21 @@ OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。�
 读取或替换 Key 值。改名后旧名称不再作为选择器；组授权和交接码仍绑定同一个
 Key ID，所以不会因此丢失授权。
 
+当前 `main` 也提供命令行导入，适合不想打开页面的场景：
+
+```bash
+uvx --from "$HOME/keyrotator" keyrotator keys import \
+  --provider openrouter \
+  --name openrouter-production \
+  --key-stdin \
+  --env-var OPENROUTER_API_KEY
+```
+
+命令会先要求 Touch ID 或 Mac 密码确认，然后从隐藏输入读取 Key。也可以把
+Key 通过管道送入同一个 stdin，但不能把 Key 放进命令参数。成功后只显示 Key
+名称、Key ID、Provider 和下次轮换日期，不显示 Key 值。这个命令目前位于
+`main`，尚未进入已发布的 PyPI `0.4.0`；正式发布后应改为固定版本调用。
+
 添加完成后，页面会出现：
 
 - Key 是否可用

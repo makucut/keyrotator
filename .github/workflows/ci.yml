@@ -32,6 +32,7 @@ jobs:
           mkdir -p "$workdir/home" "$workdir/cwd"
           cd "$workdir/cwd"
           HOME="$workdir/home" "$workdir/venv/bin/keyrotator" contract describe --profile generic-integration.v1 --json
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" keys import --help
           HOME="$workdir/home" "$workdir/venv/bin/keyrotator" operator serve \
             --port 18787 >"$workdir/dashboard.log" 2>&1 &
           dashboard_pid=$!

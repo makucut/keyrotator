@@ -54,6 +54,20 @@ uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
 
+当前 `main` 还提供只写的命令行导入入口。命令会先要求 Touch ID 或 Mac
+密码确认，再从隐藏输入或 stdin 读取 Key：
+
+```bash
+uvx --from "$HOME/keyrotator" keyrotator keys import \
+  --provider openrouter \
+  --name openrouter-production \
+  --key-stdin \
+  --env-var OPENROUTER_API_KEY
+```
+
+Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。这个入口还没有进入
+PyPI `0.4.0`，发布到 PyPI 后应改用固定版本命令。
+
 ## 安装与运行
 
 仓库不再使用 bootstrap 脚本。临时执行使用 `uvx`，高频使用使用

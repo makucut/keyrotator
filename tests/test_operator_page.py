@@ -388,6 +388,44 @@ class OperatorServiceTests(unittest.TestCase):
         self.assertEqual(version["verified_at"], "2026-12-09T08:00:00Z")
         self.assertNotIn(secret, " ".join(row["metadata_json"] for row in audit_rows))
 
+    def test_cli_import_source_is_recorded_without_secret(self) -> None:
+        secret = "synthetic-provider-secret-" + ("c" * 32)
+        result = self.service.add_key(
+            self.token,
+            key_name="cli-import-key",
+            provider_id="example",
+            secret_value=secret,
+            env_var="EXAMPLE_API_KEY",
+            due_in_days=30,
+            source="cli-import",
+        )
+
+        self.assertNotIn(secret, json.dumps(result))
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            key = connection.execute(
+                "SELECT metadata_json FROM keys WHERE key_name = ?",
+                ("cli-import-key",),
+            ).fetchone()
+            audit = connection.execute(
+                """
+                SELECT metadata_json
+                FROM audit_events
+                WHERE action = 'key.import'
+                ORDER BY rowid DESC
+                LIMIT 1
+                """
+            ).fetchone()
+
+        metadata = json.loads(key["metadata_json"])
+        audit_metadata = json.loads(audit["metadata_json"])
+        self.assertEqual(metadata["operator"]["source"], "cli-import")
+        self.assertEqual(audit_metadata["source"], "cli-import")
+        self.assertNotIn(secret, key["metadata_json"])
+        self.assertNotIn(secret, audit["metadata_json"])
+
     def test_duplicate_key_rolls_back_without_storing_second_secret(self) -> None:
         self.add_openrouter_key()
         second_secret = "sk-or-v1-" + "b" * 32

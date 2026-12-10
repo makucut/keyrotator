@@ -564,7 +564,7 @@ not require Agent registration.
 | `rotate plan --key <selector>` | Show Provider capability and planned steps |
 | `rotate apply --key <selector>` | Create or stage, store, validate, activate, and clean up |
 | `rotate rollback --key <selector>` | Restore the prior verified credential |
-| `rotate import` | Accept a manual replacement through authenticated secure intake |
+| `keys import` | Accept a manual key through authenticated, write-only secure intake |
 
 ### Observability and recovery
 

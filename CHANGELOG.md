@@ -42,6 +42,15 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
+## [Unreleased]
+
+### Added
+
+- `keyrotator keys import` for authenticated, write-only key intake from
+  protected stdin. The command performs local human authentication, validates
+  OpenRouter credentials through the existing operator flow, stores the value
+  in Keychain, and returns metadata only.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added

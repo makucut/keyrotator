@@ -104,6 +104,20 @@ management key through environment injection. See the
 OpenRouter rotation, standby activation, due-date handling, and described
 handoff codes.
 
+Current `main` also provides a write-only CLI import path. It performs local
+human authentication before reading the key value from hidden input or stdin:
+
+```bash
+uvx --from . keyrotator keys import \
+  --provider openrouter \
+  --name openrouter-production \
+  --key-stdin \
+  --env-var OPENROUTER_API_KEY
+```
+
+This command is not part of the published `0.4.0` artifact. The key value is
+never accepted as an argv option and the command returns metadata only.
+
 Build local artifacts:
 
 ```bash

@@ -300,15 +300,17 @@ class LocalOperatorService:
     def now(self) -> datetime:
         return _as_utc(self._clock())
 
-    def login(self) -> tuple[str, dict[str, object]]:
+    def login(
+        self,
+        *,
+        reason: str = "Authenticate to open the keyrotator local operator page",
+    ) -> tuple[str, dict[str, object]]:
         if self.platform_name != "Darwin":
             raise OperatorAuthenticationFailedError(
                 "local human authentication is supported only on macOS"
             )
         try:
-            authenticated = self.authenticator.authenticate(
-                "Authenticate to open the keyrotator local operator page"
-            )
+            authenticated = self.authenticator.authenticate(reason)
         except Exception:
             self._record_login_failure("HUMAN_AUTH_FAILED")
             raise OperatorAuthenticationFailedError(
@@ -1045,8 +1047,11 @@ class LocalOperatorService:
         secret_value: object,
         env_var: object = None,
         due_in_days: object = 30,
+        source: str = "operator-page",
     ) -> dict[str, object]:
         self._require_session(token)
+        if source not in {"operator-page", "cli-import"}:
+            raise OperatorInputInvalidError("key import source is invalid")
         clean_name = self._key_name(key_name)
         clean_provider = self._provider_id(provider_id)
         secret = self._secret_value(secret_value)
@@ -1076,7 +1081,7 @@ class LocalOperatorService:
             dict(inspection.metadata) if inspection is not None else {}
         )
         operator_metadata: dict[str, object] = {
-            "source": "operator-page",
+            "source": source,
             "provider_metadata": provider_metadata,
             "rotation_interval_days": interval_days,
         }
@@ -1175,7 +1180,7 @@ class LocalOperatorService:
                             "provider_resource_linked": bool(
                                 provider_resource_id
                             ),
-                            "source": "operator-page",
+                            "source": source,
                         },
                     )
                     connection.commit()

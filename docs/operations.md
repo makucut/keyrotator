@@ -88,6 +88,23 @@ keyrotator auth logout
 Session tokens are supplied through the documented protected channel or
 environment input. Never place a token in normal argv or task records.
 
+## Key Import
+
+Current `main` provides authenticated write-only key intake:
+
+```bash
+keyrotator keys import \
+  --provider <provider> \
+  --name <key-name> \
+  --key-stdin \
+  --env-var <ENV_VAR>
+```
+
+The command performs local human authentication first, then reads the key value
+from hidden terminal input or protected stdin. It reuses the operator page's
+validation, Keychain write, conflict rollback, and audit path. The key value is
+never accepted in argv and is never returned in command output.
+
 ## Agent Access
 
 The normal operator sequence:
