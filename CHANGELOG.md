@@ -68,6 +68,11 @@ Before a release:
   key name remains the unique identifier; one `exec` request rejects conflicts
   only when multiple selected Keys would inject the same variable name.
 
+### Changed
+
+- The Key edit dialog shows its success result for two seconds before closing
+  automatically. Closing it manually cancels the timer.
+
 ### Security
 
 - Provider names, secret prefixes, notes, and environment variable names do

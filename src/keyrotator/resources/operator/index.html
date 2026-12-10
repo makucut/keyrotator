@@ -1390,6 +1390,7 @@
       issuedAgentCredential: null,
       editingGroup: null,
       editingKey: null,
+      keyEditCloseTimer: null,
       busy: false
     };
 
@@ -2768,11 +2769,16 @@
 
     function closeKeyEditDialog() {
       if (state.busy) return;
+      if (!elements.keyEditDialog.open) return;
+      clearTimeout(state.keyEditCloseTimer);
+      state.keyEditCloseTimer = null;
       state.editingKey = null;
       elements.keyEditName.value = "";
       elements.keyEditLabel.value = "";
       elements.keyEditEnv.value = "";
       elements.keyEditMessage.textContent = "";
+      elements.keyEditSubmit.disabled = false;
+      elements.keyEditSubmit.textContent = "保存修改";
       elements.keyEditDialog.close();
     }
 
@@ -2804,14 +2810,28 @@
           body
         });
         showToast("Key 与轮换适配器已更新");
-        closeKeyEditDialog();
         await loadSummary();
+        setMessage(
+          elements.keyEditMessage,
+          "保存成功，2 秒后自动关闭。",
+          "success"
+        );
+        state.busy = false;
+        elements.keyEditSubmit.disabled = true;
+        elements.keyEditSubmit.textContent = "保存成功，即将关闭";
+        state.keyEditCloseTimer = setTimeout(() => {
+          state.keyEditCloseTimer = null;
+          closeKeyEditDialog();
+        }, 2000);
       } catch (error) {
         if (error.status === 401) showUnauthenticated();
         else setMessage(elements.keyEditMessage, error.message, "error");
       } finally {
-        state.busy = false;
-        elements.keyEditSubmit.disabled = false;
+        if (!state.keyEditCloseTimer) {
+          state.busy = false;
+          elements.keyEditSubmit.disabled = false;
+          elements.keyEditSubmit.textContent = "保存修改";
+        }
       }
     }
 
