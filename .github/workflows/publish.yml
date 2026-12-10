@@ -1,24 +1,88 @@
-name: Publish to PyPI
+name: Publish release to PyPI
 
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: pypi-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    environment: mac
+  verify:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Verify release tag is on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Verify tag and package version
+        run: |
+          python scripts/verify_release_version.py "$GITHUB_REF_NAME"
+      - name: Source tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
       - name: Build distributions
         run: |
           python -m pip install --upgrade build
           python -m build
+      - name: Verify wheel smoke
+        run: |
+          set -euo pipefail
+          workdir="$RUNNER_TEMP/keyrotator-release"
+          python -m venv "$workdir/venv"
+          "$workdir/venv/bin/pip" install --no-deps dist/*.whl
+          mkdir -p "$workdir/home" "$workdir/cwd"
+          cd "$workdir/cwd"
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" --version
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" keys import --help
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" contract describe \
+            --profile generic-integration.v1 --json >/dev/null
+          HOME="$workdir/home" "$workdir/venv/bin/keyrotator" operator serve \
+            --port 18787 >"$workdir/operator.log" 2>&1 &
+          operator_pid=$!
+          trap 'kill "$operator_pid" 2>/dev/null || true' EXIT
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --fail --silent http://127.0.0.1:18787/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 0.5
+          done
+          cat "$workdir/operator.log"
+          exit 1
+      - name: Store distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: mac
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
       - name: Publish distributions
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/

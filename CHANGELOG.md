@@ -51,6 +51,13 @@ Before a release:
   OpenRouter credentials through the existing operator flow, stores the value
   in Keychain, and returns metadata only.
 
+### Changed
+
+- Pushing an authorized `vMAJOR.MINOR.PATCH` tag now runs the release workflow.
+  It verifies that the tag is on `main`, matches the package, source, and
+  changelog versions, passes the full suite and wheel smoke checks, and then
+  publishes with GitHub OIDC. Ordinary `main` pushes continue to run CI only.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added

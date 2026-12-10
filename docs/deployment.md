@@ -121,3 +121,20 @@ Local wheel/sdist builds and local `uvx` smoke checks do not authorize push,
 publish, deploy, or global installation. Those actions require explicit human
 approval. Keep release artifacts, version pins, and rollback sources
 metadata-only.
+
+## Automatic Tag Publishing
+
+Ordinary pushes to `main` run CI only. PyPI publication starts when a human
+explicitly pushes an authorized `vMAJOR.MINOR.PATCH` tag.
+
+The publish workflow then:
+
+1. Verifies that the tagged commit is on `origin/main`.
+2. Verifies that the tag, `pyproject.toml`, source version, and changelog agree.
+3. Runs the full test suite and builds wheel/sdist artifacts.
+4. Installs the wheel and runs CLI and operator smoke checks.
+5. Publishes the verified artifacts with GitHub OIDC and the `mac`
+   environment.
+
+Publishing still requires explicit human authorization to create and push the
+release tag. Never move or reuse a published tag.

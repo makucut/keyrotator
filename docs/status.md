@@ -6,7 +6,7 @@ Last updated: 2026-12-10
 
 - Released version: `0.4.0`
 - Branch: `main`
-- Test baseline: 190 tests
+- Current `main` test baseline: 200 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.4.0`
@@ -32,6 +32,8 @@ Last updated: 2026-12-10
   fixed-Agent group authorization, short-lived receive-code enrollment, and
   key metadata editing and on-demand Agent authorization handoff from the
   operator page.
+- Current `main` adds authenticated `keys import` with protected stdin and
+  tag-triggered PyPI publication after release verification.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
