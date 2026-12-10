@@ -8,11 +8,16 @@ It creates one replacement key, verifies that the replacement is a usable
 OpenRouter API key, stores it in the local Keychain, advances the local active
 version, and deletes the previous Provider key after the local commit.
 
+Current `main` after `v0.5.0` adds explicit adapter instances. The operator page
+creates an OpenRouter adapter from a management credential, then requires the
+user to select it while adding or editing a Key. Each adapter instance has its
+own Keychain service. Keys without a binding remain in manual mode.
+
 ## Credential Input
 
-Page-driven rotation reads the OpenRouter Management API key from a protected
-unversioned Keychain item managed by the local operator page. CLI-driven
-rotation uses the protected environment fallback:
+Page-driven rotation reads the selected adapter instance's Management API
+credential from a protected Keychain item. CLI-driven rotation uses the
+protected environment fallback:
 
 ```text
 KEYROTATOR_OPENROUTER_MANAGEMENT_KEY

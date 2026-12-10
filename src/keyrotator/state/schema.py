@@ -30,12 +30,17 @@ AGENT_AUTHORIZATION_CODE_MIGRATION: Migration = import_module(
     ".migrations.005_agent_authorization_handoffs",
     package=__package__,
 ).INITIAL_MIGRATION
+ROTATION_ADAPTER_MIGRATION: Migration = import_module(
+    ".migrations.006_rotation_adapters",
+    package=__package__,
+).INITIAL_MIGRATION
 MIGRATIONS: tuple[Migration, ...] = (
     INITIAL_MIGRATION,
     GENERIC_ROTATION_MIGRATION,
     HANDOFF_DESCRIPTION_MIGRATION,
     AGENT_ENROLLMENT_MIGRATION,
     AGENT_AUTHORIZATION_CODE_MIGRATION,
+    ROTATION_ADAPTER_MIGRATION,
 )
 CURRENT_SCHEMA_VERSION = max(migration.version for migration in MIGRATIONS)
 REQUIRED_TABLES = (
@@ -53,6 +58,8 @@ REQUIRED_TABLES = (
     "rotation_versions",
     "rotation_plans",
     "rotation_idempotency",
+    "rotation_adapters",
+    "key_rotation_bindings",
     "audit_events",
     "sync_targets",
     "legacy_grants",

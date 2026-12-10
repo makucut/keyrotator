@@ -32,6 +32,9 @@ from keyrotator.operator.service import (
     OperatorKeyValidationError,
     OperatorRequestTooLargeError,
     OperatorRotationUnavailableError,
+    RotationAdapterConflictError,
+    RotationAdapterInvalidError,
+    RotationBindingInvalidError,
 )
 from keyrotator.operator.groups import (
     KeyGroupInvalidError,
@@ -209,6 +212,13 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             return HTTPStatus.UNPROCESSABLE_ENTITY
         if isinstance(error, OpenRouterManagementKeyInvalidError):
             return HTTPStatus.UNPROCESSABLE_ENTITY
+        if isinstance(
+            error,
+            (RotationAdapterInvalidError, RotationBindingInvalidError),
+        ):
+            return HTTPStatus.UNPROCESSABLE_ENTITY
+        if isinstance(error, RotationAdapterConflictError):
+            return HTTPStatus.CONFLICT
         if isinstance(error, OperatorRotationUnavailableError):
             return HTTPStatus.CONFLICT
         if isinstance(error, KeyGroupInvalidError):
@@ -396,6 +406,12 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/rotation/apply":
             self._apply(service, token, payload)
             return
+        if path == "/api/rotation/adapters":
+            self._create_adapter(service, token, payload)
+            return
+        if path == "/api/rotation/adapters/remove":
+            self._remove_adapter(service, token, payload)
+            return
         if path == "/api/standby/stage":
             self._stage_standby(service, token, payload)
             return
@@ -513,6 +529,7 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
                     key_name=payload.get("key_name"),
                     provider_id=payload.get("provider_id"),
                     secret_value=payload.get("secret_value"),
+                    adapter_id=payload.get("adapter_id"),
                     env_var=payload.get("env_var"),
                     due_in_days=payload.get("due_in_days", 30),
                 )
@@ -541,6 +558,7 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
                     key_name=payload.get("key_name"),
                     label=payload.get("label"),
                     env_var=payload.get("env_var", ""),
+                    adapter_id=payload.get("adapter_id"),
                 )
         except KeyrotatorError as error:
             self._send_error(error)
@@ -552,6 +570,54 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             )
             return
         self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _create_adapter(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.create_rotation_adapter(
+                    token,
+                    adapter_name=payload.get("adapter_name"),
+                    provider_preset_id=payload.get("provider_preset_id"),
+                    secret_value=payload.get("secret_value"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("rotation adapter creation failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _remove_adapter(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.remove_rotation_adapter(
+                    token,
+                    adapter_id=payload.get("adapter_id"),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("rotation adapter removal failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
 
     def _plan(
         self,

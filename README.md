@@ -28,10 +28,12 @@ Version `0.5.0` implements:
 - SQLite schema migrations, including generic rotation plan state
 - `contract describe --profile generic-integration.v1 --json`
 - provider-agnostic `rotate plan` and `rotate apply`
-- an OpenRouter Management API adapter with Keychain-backed replacement storage
+- explicit rotation adapter instances with per-adapter Keychain credentials
+- an OpenRouter Provider preset and explicit Key-to-adapter validation
 - post-commit cleanup of the previous OpenRouter key
 - a Chinese loopback-only operator page for key intake, due dates, standby
-  values, OpenRouter rotation, and described handoff codes
+  values, rotation adapter binding, OpenRouter rotation, and described handoff
+  codes
 
 Version `0.5.0` adds authenticated CLI key import and tag-triggered release
 automation. It retains the `0.4.0` operator capabilities: a stable local
@@ -43,6 +45,11 @@ background scheduler.
 `0.5.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
 adapter and has passed a zero-cost live rotation check. Additional Providers
 remain separate.
+
+Current `main` after `v0.5.0` adds adapter catalog, adapter instance, and Key
+binding tables. A Key enters automatic rotation only when the user selects a
+matching adapter and the Key passes a zero-fee verification. Keys without an
+explicit adapter binding remain usable in manual mode.
 
 See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
 history.
@@ -94,8 +101,9 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 ```
 
 The stable local address is `http://127.0.0.1:8766/`. After Touch ID or Mac
-password confirmation, the OpenRouter management key can be entered directly in
-the page. It is stored only in macOS Keychain and is not shown again.
+password confirmation, a Provider preset and management credential can create
+an adapter instance. The credential is stored only in macOS Keychain and is not
+shown again. Key add/edit flows then select that adapter explicitly.
 
 The previous `0.3.0` package started on port `8765` and required the
 management key through environment injection. See the
@@ -115,7 +123,8 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys import \
 ```
 
 The key value is never accepted as an argv option and the command returns
-metadata only.
+metadata only. CLI import creates a manual-mode Key. Use the operator page edit
+flow to select and validate a rotation adapter later.
 
 Build local artifacts:
 
@@ -262,8 +271,9 @@ The additive profile is in
 - Never place key values, Agent credentials, handoff codes, session tokens, or
   private keys in argv, chat, Git, logs, task records, fixtures, tests, or
   command output.
-- Supply the OpenRouter management credential through its documented
-  environment input. Never append it to a command or write it into a file.
+- Supply adapter management credentials through the local operator page or a
+  documented protected channel. Never append them to a command or write them
+  into a file.
 - Never read `.env.*`, Keychain values, provider consoles, or production
   credential stores as part of ordinary development.
 - Use synthetic fixtures and fake transports in tests.
@@ -290,7 +300,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 201 tests. See
+The current main baseline is 209 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

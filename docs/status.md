@@ -6,7 +6,7 @@ Last updated: 2026-12-10
 
 - Released version: `0.5.0`
 - Branch: `main`
-- Current `main` test baseline: 201 tests
+- Current `main` test baseline: 209 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.5.0`
@@ -23,6 +23,11 @@ Last updated: 2026-12-10
 - Provider-agnostic `rotate plan/apply`.
 - OpenRouter Management API adapter with fake-transport coverage,
   Keychain-backed replacement storage, and post-commit cleanup.
+- Explicit rotation adapter instances (`rotation_adapters`) and Key bindings
+  (`key_rotation_bindings`). Adapter credentials are isolated per instance in
+  Keychain, and Key add/edit validation uses a free read-only Provider call.
+- OpenRouter remains the only registered real Provider preset. A Key without an
+  explicit adapter binding stays in manual mode.
 - Zero-cost live OpenRouter rotation and cleanup verified on 2026-12-09.
 - A loopback-only Chinese operator page with local human authentication,
   metadata inventory, write-only key intake, provider expiry/status, standby
@@ -41,12 +46,13 @@ Last updated: 2026-12-10
 
 ## Remaining Work
 
-- Additional Provider adapters require separate design and fake-transport
-  coverage.
+- Gemini, Cloudflare, Alibaba Model Studio, and Tencent TokenHub adapters
+  require separate implementation and fake-transport coverage.
 - Key-specific OpenRouter guardrail assignments are not copied automatically.
 - Recovery, trusted-machine sync, unattended rotation scheduling, additional
   Provider adapters, and release hardening remain separate product work.
-- Rotation is explicit and on-demand; due dates do not trigger Provider calls.
+- Operator rotation is explicit and on-demand; due dates do not trigger
+  Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - PyPI and GitHub release pins are aligned on `0.5.0`.

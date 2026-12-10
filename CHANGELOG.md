@@ -43,6 +43,36 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
+## [Unreleased]
+
+### Added
+
+- Explicit rotation adapter instances stored in `rotation_adapters`, with a
+  separate Keychain service for each management credential.
+- `key_rotation_bindings` for automatic and manual Key associations.
+- A Provider preset catalog whose first real entry is OpenRouter.
+- Operator-page creation and removal of adapter instances.
+- Explicit adapter selection during Key add and edit. Binding validates the
+  active Key through a free read-only Provider request and links its resource
+  identity before enabling automatic rotation.
+- Detaching an adapter returns the Key to manual mode without deleting its
+  secret, version history, due date, or Provider resource metadata.
+
+### Security
+
+- Provider names, secret prefixes, notes, and environment variable names do
+  not imply an adapter. Automatic rotation requires an explicit binding.
+- Adapter management credentials and Key values remain outside SQLite, audit
+  metadata, argv, logs, and JSON responses.
+
+### Verification
+
+- keyrotator: `209/209` tests passed with `ResourceWarning` treated as an
+  error.
+- New tests cover adapter creation and removal, invalid management credentials,
+  duplicate names, mismatched Providers, add/edit binding, detach to manual
+  mode, per-instance credential routing, and operator HTTP flows.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

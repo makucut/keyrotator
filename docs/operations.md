@@ -54,11 +54,12 @@ uvx --from "$HOME/keyrotator" keyrotator operator serve --open
 ```
 
 The page binds to `127.0.0.1:8766` and requires a local human session before
-writes. The OpenRouter management key can be saved in the page. It is written
-only to Keychain and is never returned by the page.
-It supports metadata inventory, write-only key intake, due dates, standby key
-activation, OpenRouter plan/apply, and described handoff codes. The detailed
-Chinese workflow is in
+writes. A Provider preset and management credential create an adapter instance.
+Each management credential is written only to its per-instance Keychain item
+and is never returned by the page. Key add/edit requires an explicit adapter
+choice before automatic rotation is enabled. The page supports metadata
+inventory, write-only key intake, due dates, standby key activation, OpenRouter
+plan/apply, and described handoff codes. The detailed Chinese workflow is in
 [operator-quickstart-cn.md](operator-quickstart-cn.md).
 
 ## Database Migration
@@ -195,10 +196,11 @@ keyrotator rotate apply \
 
 ### OpenRouter
 
-The `openrouter` backend uses the official Management API. Configure
+The `openrouter` CLI backend uses the official Management API. Configure
 `KEYROTATOR_OPENROUTER_MANAGEMENT_KEY` through protected environment injection
-before running the command. Do not place it in argv or persist it in a shell
-script.
+before running the CLI command. The operator page uses the selected adapter
+instance's Keychain credential instead. Do not place either credential in argv
+or persist it in a shell script.
 
 ```bash
 keyrotator rotate plan \

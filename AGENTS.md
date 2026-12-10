@@ -30,9 +30,9 @@ plan/apply/rollback are owned by the independent `makucut-keys` package.
   operation.
 - Never place plaintext secrets in argv, logs, command output, Git, task
   records, fixtures, or artifacts.
-- Supply the OpenRouter management key through the local operator page
-  (Keychain) or protected environment injection. Never put it in argv or
-  persist it in a shell script.
+- Supply rotation adapter management credentials through the local operator
+  page (per-instance Keychain) or a documented protected channel. Never put
+  them in argv or persist them in a shell script.
 - Supply imported Provider keys through hidden terminal input or protected
   stdin. Argv attempts are rejected without echoing their values.
 - Tests use synthetic values and fake process/cloud transports only.
@@ -48,8 +48,9 @@ scripts/verify_uvx.sh
 ```
 
 Before release, also run the installed-command tests and the external-cwd
-`uvx` smoke with a fresh cache. The current release baseline is 201 keyrotator
-tests; the cross-project suite is verified separately.
+`uvx` smoke with a fresh cache. The `v0.5.0` release baseline is 201 keyrotator
+tests. Current `main` is 209 tests after adding explicit rotation adapter
+instances and Key bindings; the cross-project suite is verified separately.
 
 ## Versioning
 

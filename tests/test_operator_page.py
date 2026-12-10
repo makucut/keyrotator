@@ -39,6 +39,9 @@ from keyrotator.operator.service import (
     LocalOperatorService,
     OperatorKeyConflictError,
     OpenRouterManagementKeyInvalidError,
+    RotationAdapterConflictError,
+    RotationAdapterInvalidError,
+    RotationBindingInvalidError,
 )
 from keyrotator.providers.models import SecretMaterial
 from keyrotator.providers.openrouter import (
@@ -157,6 +160,14 @@ class MemoryManagementKeyStore:
 
     def remove(self) -> None:
         self.page_value = None
+
+
+class MemoryAdapterStoreFactory:
+    def __init__(self) -> None:
+        self.stores: dict[str, MemoryManagementKeyStore] = {}
+
+    def __call__(self, service: str) -> MemoryManagementKeyStore:
+        return self.stores.setdefault(service, MemoryManagementKeyStore())
 
 
 class StaticManagementKeyValidator:
@@ -291,6 +302,7 @@ class OperatorServiceTests(unittest.TestCase):
         )
         self.secrets = MemorySecretStore()
         self.management_keys = MemoryManagementKeyStore()
+        self.adapter_stores = MemoryAdapterStoreFactory()
         self.management_validator = StaticManagementKeyValidator()
         self.inspector = StaticKeyInspector()
         self.rotation = RotationStub()
@@ -308,6 +320,7 @@ class OperatorServiceTests(unittest.TestCase):
             secret_store=self.secrets,
             keychain=self.secrets,
             management_key_store=self.management_keys,
+            adapter_store_factory=self.adapter_stores,
             management_key_validator=self.management_validator,
             key_inspector=self.inspector,
             rotation_service=self.rotation,
@@ -317,12 +330,20 @@ class OperatorServiceTests(unittest.TestCase):
         self.service.session_ttl_seconds = 10 * 24 * 60 * 60
         login_token, _session = self.service.login()
         self.assertEqual(login_token, self.token)
+        created_adapter = self.service.create_rotation_adapter(
+            self.token,
+            adapter_name="openrouter-test",
+            provider_preset_id="openrouter",
+            secret_value="management-" + "d" * 32,
+        )
+        self.adapter_id = created_adapter["adapter"]["adapter_id"]
 
     def add_openrouter_key(self, secret: str | None = None) -> dict[str, object]:
         return self.service.add_key(
             self.token,
             key_name="openrouter-production",
             provider_id="openrouter",
+            adapter_id=self.adapter_id,
             secret_value=secret or ("sk-or-v1-" + "s" * 32),
             env_var="OPENROUTER_API_KEY",
             due_in_days=30,
@@ -351,10 +372,10 @@ class OperatorServiceTests(unittest.TestCase):
             clear=False,
         ):
             unavailable = self.service.summary(self.token)
-        self.assertFalse(unavailable["counts"]["rotation_ready"])
+        self.assertTrue(unavailable["counts"]["rotation_ready"])
         self.assertEqual(
             unavailable["keys"][0]["rotation_reason"],
-            "management-key-missing",
+            "ready",
         )
         self.assertEqual(
             summary["keys"][0]["provider_metadata"]["limit"],
@@ -387,6 +408,161 @@ class OperatorServiceTests(unittest.TestCase):
         self.assertTrue(version["provider_resource_id"])
         self.assertEqual(version["verified_at"], "2026-12-09T08:00:00Z")
         self.assertNotIn(secret, " ".join(row["metadata_json"] for row in audit_rows))
+
+    def test_add_key_without_adapter_remains_manual(self) -> None:
+        secret = "sk-or-v1-" + "u" * 32
+        result = self.service.add_key(
+            self.token,
+            key_name="openrouter-manual",
+            provider_id="openrouter",
+            secret_value=secret,
+            due_in_days=30,
+        )
+        summary = self.service.summary(self.token)
+        item = next(
+            key
+            for key in summary["keys"]
+            if key["key_name"] == "openrouter-manual"
+        )
+        self.assertEqual(
+            result["key"]["rotation_capability"],
+            "manual",
+        )
+        self.assertFalse(result["key"]["rotation_ready"])
+        self.assertIsNone(result["key"]["rotation_binding"])
+        self.assertFalse(item["rotation_ready"])
+        self.assertEqual(item["rotation_reason"], "adapter-not-bound")
+        self.assertNotIn(secret, json.dumps(summary))
+
+    def test_edit_binds_existing_key_and_detaches_to_manual(self) -> None:
+        added = self.service.add_key(
+            self.token,
+            key_name="openrouter-edit-bind",
+            provider_id="openrouter",
+            secret_value="sk-or-v1-" + "v" * 32,
+            due_in_days=30,
+        )
+        key_id = added["key"]["key_id"]
+        bound = self.service.update_key_metadata(
+            self.token,
+            selector=key_id,
+            key_name="openrouter-edit-bind",
+            label="bound",
+            env_var="",
+            adapter_id=self.adapter_id,
+        )
+        self.assertEqual(
+            bound["rotation_binding"]["adapter_id"],
+            self.adapter_id,
+        )
+        summary = self.service.summary(self.token)
+        item = next(
+            key for key in summary["keys"] if key["key_id"] == key_id
+        )
+        self.assertTrue(item["rotation_ready"])
+        self.assertEqual(
+            item["rotation_binding"]["adapter_id"],
+            self.adapter_id,
+        )
+
+        detached = self.service.update_key_metadata(
+            self.token,
+            selector=key_id,
+            key_name="openrouter-edit-bind",
+            label="manual",
+            env_var="",
+            adapter_id="",
+        )
+        self.assertIsNone(detached["rotation_binding"])
+        summary = self.service.summary(self.token)
+        item = next(
+            key for key in summary["keys"] if key["key_id"] == key_id
+        )
+        self.assertFalse(item["rotation_ready"])
+        self.assertEqual(item["rotation_reason"], "adapter-not-bound")
+        self.assertEqual(item["rotation_capability"], "manual")
+
+    def test_binding_rejects_mismatched_provider_and_invalid_adapter(self) -> None:
+        with self.assertRaises(RotationBindingInvalidError):
+            self.service.add_key(
+                self.token,
+                key_name="wrong-provider",
+                provider_id="cloudflare",
+                secret_value="cfat_" + "w" * 32,
+                adapter_id=self.adapter_id,
+                due_in_days=30,
+            )
+        with self.assertRaises(RotationBindingInvalidError):
+            self.service.add_key(
+                self.token,
+                key_name="missing-adapter",
+                provider_id="openrouter",
+                secret_value="sk-or-v1-" + "x" * 32,
+                adapter_id="adapter_" + "0" * 16,
+                due_in_days=30,
+            )
+
+    def test_adapter_creation_and_removal_are_metadata_only(self) -> None:
+        self.add_openrouter_key()
+        with self.assertRaises(RotationAdapterConflictError):
+            self.service.remove_rotation_adapter(
+                self.token,
+                adapter_id=self.adapter_id,
+            )
+        management_secret = "management-" + "n" * 32
+        created = self.service.create_rotation_adapter(
+            self.token,
+            adapter_name="openrouter-secondary",
+            provider_preset_id="openrouter",
+            secret_value=management_secret,
+        )
+        adapter_id = created["adapter"]["adapter_id"]
+        self.assertNotIn(management_secret, json.dumps(created))
+        summary = self.service.summary(self.token)
+        self.assertNotIn(management_secret, json.dumps(summary))
+        self.assertIn(
+            adapter_id,
+            {
+                adapter["adapter_id"]
+                for adapter in summary["rotation_adapters"]
+            },
+        )
+
+        with self.assertRaises(RotationAdapterConflictError):
+            self.service.create_rotation_adapter(
+                self.token,
+                adapter_name="openrouter-secondary",
+                provider_preset_id="openrouter",
+                secret_value="management-" + "o" * 32,
+            )
+
+        removed = self.service.remove_rotation_adapter(
+            self.token,
+            adapter_id=adapter_id,
+        )
+        self.assertTrue(removed["removed"])
+        self.assertFalse(self.adapter_stores.stores[
+            f"keyrotator.rotation-adapter.{adapter_id}"
+        ].page_value)
+
+    def test_invalid_adapter_management_key_is_not_stored(self) -> None:
+        self.management_validator.error = ProviderCredentialInvalidError(
+            "invalid"
+        )
+        with self.assertRaises(RotationAdapterInvalidError):
+            self.service.create_rotation_adapter(
+                self.token,
+                adapter_name="openrouter-invalid",
+                provider_preset_id="openrouter",
+                secret_value="management-" + "i" * 32,
+            )
+        self.assertNotIn(
+            "management-" + "i" * 32,
+            {
+                store.page_value
+                for store in self.adapter_stores.stores.values()
+            },
+        )
 
     def test_cli_import_source_is_recorded_without_secret(self) -> None:
         secret = "synthetic-provider-secret-" + ("c" * 32)
@@ -885,6 +1061,7 @@ class OperatorHTTPTests(unittest.TestCase):
         self.token = "http-operator-session-" + ("h" * 40)
         self.secrets = MemorySecretStore()
         self.management_keys = MemoryManagementKeyStore()
+        self.adapter_stores = MemoryAdapterStoreFactory()
         self.management_validator = StaticManagementKeyValidator()
         self.inspector = StaticKeyInspector()
         self.session_manager = SessionManager(
@@ -899,6 +1076,7 @@ class OperatorHTTPTests(unittest.TestCase):
             secret_store=self.secrets,
             keychain=self.secrets,
             management_key_store=self.management_keys,
+            adapter_store_factory=self.adapter_stores,
             management_key_validator=self.management_validator,
             key_inspector=self.inspector,
             rotation_service=RotationStub(),
@@ -1122,6 +1300,56 @@ class OperatorHTTPTests(unittest.TestCase):
         self.assertFalse(
             json.loads(body)["openrouter_management_key_present"]
         )
+
+    def test_rotation_adapter_and_key_binding_through_page_api(self) -> None:
+        cookie = self.login_cookie()
+        management_secret = "management-" + "a" * 32
+        status, _headers, body = self.request(
+            "POST",
+            "/api/rotation/adapters",
+            body={
+                "adapter_name": "openrouter-http-adapter",
+                "provider_preset_id": "openrouter",
+                "secret_value": management_secret,
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201)
+        self.assertNotIn(management_secret, body)
+        adapter_id = json.loads(body)["adapter"]["adapter_id"]
+
+        key_secret = "sk-or-v1-" + "a" * 32
+        status, _headers, body = self.request(
+            "POST",
+            "/api/keys",
+            body={
+                "key_name": "openrouter-bound-http",
+                "provider_id": "openrouter",
+                "adapter_id": adapter_id,
+                "secret_value": key_secret,
+                "due_in_days": 30,
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201)
+        self.assertNotIn(key_secret, body)
+        payload = json.loads(body)
+        self.assertTrue(payload["key"]["rotation_ready"])
+
+        status, _headers, summary_body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        summary = json.loads(summary_body)
+        self.assertNotIn(management_secret, summary_body)
+        self.assertNotIn(key_secret, summary_body)
+        self.assertEqual(
+            summary["keys"][0]["rotation_binding"]["adapter_id"],
+            adapter_id,
+        )
+        self.assertEqual(summary["counts"]["rotation_ready"], 1)
 
     def test_agent_registration_group_authorization_and_revocation(
         self,

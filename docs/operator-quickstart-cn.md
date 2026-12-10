@@ -33,17 +33,22 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve --port 0 --open
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，
 添加、切换和撤销操作才会生效。
 
-## 2. 准备 OpenRouter 自动轮换
+## 2. 创建轮换适配器
 
-OpenRouter 管理 Key 在页面中的“OpenRouter 自动轮换设置”区域填写。输入框
-不会回显内容，保存前会通过免费的 OpenRouter 管理接口验证，通过后只写入
-macOS 钥匙串。
+页面中的“轮换适配器”区域负责创建可复用的 Provider 适配器实例：
 
-页面只保存“已配置/未配置”和来源，不会再次显示管理 Key。可以随时替换或从
-本机移除。旧的环境变量注入方式仍作为后备方案。
+1. 填一个适配器名称，例如 `openrouter-main`。
+2. 选择 `OpenRouter` Provider 预设。
+3. 填写有 Key 创建和删除权限的 OpenRouter Management Key。
+4. 点击“创建适配器”。
 
-没有管理 Key 时，普通 Key 查看、备用值和交接码仍可使用，但 OpenRouter
-自动轮换按钮会保持关闭。
+管理凭据不会回显，保存前会通过免费的管理接口验证，通过后只写入 macOS
+钥匙串。每个适配器实例使用独立 Keychain 项，因此不同 OpenRouter 账号或
+workspace 可以同时存在。
+
+Provider 预设只是适配器模板。只有后续把具体 Key 显式绑定到这个实例，
+Key 才能进入自动轮换。没有适配器时，普通 Key 查看、备用值和交接码仍可
+使用。
 
 ## 3. 创建 Key 组和授权 Agent
 
@@ -104,6 +109,7 @@ Key。若只是要把一把 Key 临时交给别的任务，仍然使用 Key 行�
 在“添加 Key”区域填写：
 
 - `Provider`：OpenRouter Key 填 `openrouter`；其他平台填对应的小写名称。
+- `轮换适配器`：要自动轮换时选择匹配的 OpenRouter 适配器；留空表示手动模式。
 - `Key 名称`：例如 `openrouter-production`。以后页面和命令都可用它选择 Key。
 - `Key 内容`：粘贴从 Provider 平台取得的完整 Key。
 - `环境变量名`：可选，例如 `OPENROUTER_API_KEY`。
@@ -111,13 +117,14 @@ Key。若只是要把一把 Key 临时交给别的任务，仍然使用 Key 行�
 
 点击“保存到本机”。
 
-OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。通过后，Key 内容
-直接写入 macOS 钥匙串，页面只保留名称、Provider、版本、额度、到期日等非敏感
-信息。
+选择适配器后，OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证，
+并解析它对应的 Provider resource。验证通过后，Key 内容直接写入 macOS
+钥匙串，同时保存自动轮换绑定。页面只保留名称、Provider、版本、额度、到期日
+等非敏感信息。
 
-已有 Key 行下方有“编辑”按钮，可修改 Key 名称、备注和本地环境变量。页面不会
-读取或替换 Key 值。改名后旧名称不再作为选择器；组授权和交接码仍绑定同一个
-Key ID，所以不会因此丢失授权。
+已有 Key 行下方有“编辑”按钮，可修改 Key 名称、备注、本地环境变量和轮换
+适配器。更改为有效适配器时会重新验证当前 Key。选择“不绑定”会停止自动轮换
+并回到手动模式，但不会删除 Key、版本历史或钥匙串值。
 
 `0.5.0` 也提供命令行导入，适合不想打开页面的场景：
 
@@ -133,13 +140,16 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys import \
 Key 通过管道送入同一个 stdin，但不能把 Key 放进命令参数。成功后只显示 Key
 名称、Key ID、Provider 和下次轮换日期，不显示 Key 值。
 
+CLI 导入默认生成手动模式 Key。需要自动轮换时，在页面“编辑”中选择适配器并
+保存，keyrotator 会重新验证当前 Key 后建立绑定。
+
 添加完成后，页面会出现：
 
 - Key 是否可用
 - 活动版本
 - 登记页面时 Provider 返回的到期时间、额度和用量（如果平台提供）
 - 页面自己的下一次轮换日期
-- 是否可以自动轮换
+- 是否已绑定轮换适配器以及是否可以自动轮换
 - 是否已经保存备用 Key
 
 ## 5. 自动轮换 OpenRouter Key
@@ -219,8 +229,10 @@ unset KEYROTATOR_HANDOFF_CODE
 
 ## 8. 关闭页面
 
-在运行页面的终端按 `Ctrl+C`。如果仍使用环境变量后备方式，再清理当前终端
-环境：
+在运行页面的终端按 `Ctrl+C`。已经创建的适配器和 Keychain 凭据会保留。
+要彻底移除适配器，先在 Key 编辑页解除绑定，再在适配器列表点击“删除适配器”。
+
+CLI rotation 仍支持环境变量后备方式。使用过该方式时，在终端结束前清理：
 
 ```bash
 unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
@@ -228,7 +240,10 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 
 ## 当前限制
 
-- 自动创建、验证和删除目前只支持 OpenRouter，而且必须由人手动确认。
+- adapter instance 和 Key binding 是通用模型，当前只注册 OpenRouter 一个真实
+  Provider 预设。
+- OpenRouter 的创建、验证和删除仍由人手动确认，到期日不会自行触发 Provider
+  调用。
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。

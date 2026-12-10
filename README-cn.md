@@ -21,10 +21,11 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - SQLite schema migration 和通用 rotation plan 状态
 - `contract describe --profile generic-integration.v1 --json`
 - provider-agnostic `rotate plan` 和 `rotate apply`
-- OpenRouter Management API adapter 和 Keychain replacement 存储
+- 显式轮换适配器实例和按实例隔离的 Keychain 管理凭据
+- OpenRouter Provider 预设、Key 绑定和免费只读验证
 - 本地 active version 提交后清理旧 OpenRouter Key
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
-  OpenRouter 自动轮换和带说明的交接码
+  轮换适配器绑定、OpenRouter 自动轮换和带说明的交接码
 
 `0.5.0` 增加了受本机人工认证保护的命令行 Key 导入，以及 tag 触发的自动
 GitHub/PyPI 发布。它保留 `0.4.0` 的固定页面地址、页面内填写 OpenRouter
@@ -34,6 +35,10 @@ GitHub/PyPI 发布。它保留 `0.4.0` 的固定页面地址、页面内填写 O
 
 `0.5.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
+
+`v0.5.0` 之后的当前 `main` 增加了 adapter catalog、adapter instance 和
+Key binding。Key 只有在用户选择匹配适配器并通过免费只读验证后才进入自动
+轮换。没有显式绑定适配器的 Key 仍可正常使用，状态保持手动模式。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -46,9 +51,9 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 ```
 
 固定本地地址是 `http://127.0.0.1:8766/`。页面只监听 `127.0.0.1`，敏感操作
-使用 Touch ID 或 Mac 密码确认。OpenRouter 管理 Key 可以直接填在页面里，
-只保存到 macOS 钥匙串，之后不会再次显示。添加 Key、保存备用 Key、查看到期日
-和申请交接码都不需要记一长串命令。
+使用 Touch ID 或 Mac 密码确认。用户可以选择 Provider 预设、填写管理凭据并
+创建适配器实例。管理凭据只保存到 macOS 钥匙串，之后不会再次显示。添加或
+编辑 Key 时再显式选择适配器，通过验证后才进入自动轮换。
 
 上一个 `0.3.0` 版本使用 `8765`，管理 Key 需要启动前注入。
 
@@ -66,7 +71,8 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys import \
   --env-var OPENROUTER_API_KEY
 ```
 
-Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。
+Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。CLI 导入默认创建
+手动模式 Key，之后可在页面编辑时选择适配器、验证并启用自动轮换。
 
 ## 安装与运行
 
@@ -226,8 +232,8 @@ Keychain、提交新 active version，最后删除旧 Provider Key。详见
 
 - 不在 argv、聊天、Git、日志、任务记录、fixture、测试或输出中保存明文
   Key、Agent credential、handoff code、session token 或私钥。
-- OpenRouter management credential 只通过其文档化环境输入提供，禁止拼进
-  命令行或写入文件。
+- 适配器管理凭据只通过本机页面或文档化的受保护输入提供，禁止拼进命令行
+  或写入文件。
 - 日常开发和测试不读取 `.env.*`、Keychain value、Provider 控制台或生产
   凭据存储。
 - 测试只使用 synthetic fixture 和 fake transport。
@@ -253,7 +259,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 201 tests。剩余工作和顺序见
+当前 main 基线为 209 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

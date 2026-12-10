@@ -233,7 +233,11 @@
     }
     .management-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.5fr) auto;
+      grid-template-columns:
+        minmax(0, .9fr)
+        minmax(0, .8fr)
+        minmax(0, 1.4fr)
+        auto;
       gap: 14px;
       align-items: end;
     }
@@ -739,10 +743,10 @@
       <section class="card pad management-card" aria-labelledby="management-title">
         <div class="management-head">
           <div>
-            <h2 id="management-title">OpenRouter 自动轮换设置</h2>
+            <h2 id="management-title">轮换适配器</h2>
             <p class="muted">
-              管理 Key 只保存在本机钥匙串，用于创建、验证和删除普通 API Key。
-              它不会出现在 Key 列表中，也不会被页面重新显示。
+              用管理凭据创建一个适配器实例。Key 只有显式绑定到适配器并验证后，
+              才会进入自动轮换项。管理凭据只保存在本机钥匙串。
             </p>
           </div>
           <span id="management-status" class="management-status">
@@ -752,29 +756,40 @@
         <div id="management-notice" class="notice warn hidden">
           <div aria-hidden="true">!</div>
           <div>
-            还没有可用的管理 Key。请把有 Key 管理权限的 OpenRouter
-            管理 Key 填到下面。普通 Key 继续填在“添加 Key”区域。
+            还没有轮换适配器。普通 Key 仍可导入和手动使用。
           </div>
         </div>
         <form id="management-form">
           <div class="management-grid">
             <div class="field" style="margin: 0">
-              <label for="management-secret">
-                设置或替换 OpenRouter 管理 Key
-              </label>
+              <label for="adapter-name">适配器名称</label>
+              <input id="adapter-name" required maxlength="64"
+                autocomplete="off" spellcheck="false"
+                placeholder="例如 openrouter-main">
+            </div>
+            <div class="field" style="margin: 0">
+              <label for="adapter-preset">Provider 预设</label>
+              <select id="adapter-preset" required></select>
+            </div>
+            <div class="field" style="margin: 0">
+              <label for="management-secret">管理凭据</label>
               <input id="management-secret" type="password" required
                 maxlength="16384" autocomplete="new-password"
                 spellcheck="false" placeholder="粘贴管理 Key，保存后不会再次显示">
             </div>
             <button id="management-save" class="button" type="submit">
-              验证并保存
+              创建适配器
             </button>
           </div>
           <div id="management-message" class="form-message" aria-live="polite"></div>
         </form>
-        <button id="management-remove" class="button ghost hidden" type="button">
-          从本机移除管理 Key
-        </button>
+        <div style="margin-top: 18px">
+          <h3>已创建适配器</h3>
+          <div id="adapter-list" class="group-list"></div>
+          <div id="adapter-empty" class="empty hidden">
+            还没有适配器。
+          </div>
+        </div>
       </section>
 
       <section class="card pad" style="margin-bottom: 20px"
@@ -966,7 +981,16 @@
                 <option value="openai">
               </datalist>
               <div id="provider-hint" class="field-hint">
-                保存前会用一次免费请求验证这个 OpenRouter Key。
+                Provider 名称仅用于分类。选择适配器后才会验证并启用自动轮换。
+              </div>
+            </div>
+            <div class="field">
+              <label for="add-adapter">轮换适配器（可选）</label>
+              <select id="add-adapter" name="adapter_id">
+                <option value="">不绑定，使用手动模式</option>
+              </select>
+              <div class="field-hint">
+                绑定成功后会立即用免费只读请求验证 Key，并列入自动轮换项。
               </div>
             </div>
             <div class="field">
@@ -1089,7 +1113,7 @@
     </div>
     <div class="dialog-body">
       <p class="muted">
-        只修改名称、备注和环境变量，不会读取或替换 Key 值。
+        修改元数据或轮换适配器。更换适配器时会重新验证当前 Key。
       </p>
       <form id="key-edit-form">
         <div class="field">
@@ -1107,6 +1131,15 @@
           <input id="key-edit-env" maxlength="128"
             autocomplete="off" spellcheck="false"
             placeholder="留空表示移除绑定">
+        </div>
+        <div class="field">
+          <label for="key-edit-adapter">轮换适配器</label>
+          <select id="key-edit-adapter">
+            <option value="">不绑定，使用手动模式</option>
+          </select>
+          <div class="field-hint">
+            解绑后保留原 Key，只停止自动轮换。
+          </div>
         </div>
         <div id="key-edit-message" class="form-message" aria-live="polite"></div>
         <div class="dialog-actions">
@@ -1362,9 +1395,12 @@
       managementNotice: document.getElementById("management-notice"),
       managementStatus: document.getElementById("management-status"),
       managementForm: document.getElementById("management-form"),
+      adapterName: document.getElementById("adapter-name"),
+      adapterPreset: document.getElementById("adapter-preset"),
+      adapterList: document.getElementById("adapter-list"),
+      adapterEmpty: document.getElementById("adapter-empty"),
       managementSecret: document.getElementById("management-secret"),
       managementSave: document.getElementById("management-save"),
-      managementRemove: document.getElementById("management-remove"),
       managementMessage: document.getElementById("management-message"),
       groupForm: document.getElementById("group-form"),
       groupName: document.getElementById("group-name"),
@@ -1393,6 +1429,7 @@
       addMessage: document.getElementById("add-message"),
       providerId: document.getElementById("provider-id"),
       providerHint: document.getElementById("provider-hint"),
+      addAdapter: document.getElementById("add-adapter"),
       keyName: document.getElementById("key-name"),
       secretValue: document.getElementById("secret-value"),
       envVar: document.getElementById("env-var"),
@@ -1414,6 +1451,7 @@
       keyEditName: document.getElementById("key-edit-name"),
       keyEditLabel: document.getElementById("key-edit-label"),
       keyEditEnv: document.getElementById("key-edit-env"),
+      keyEditAdapter: document.getElementById("key-edit-adapter"),
       keyEditMessage: document.getElementById("key-edit-message"),
       keyEditSubmit: document.getElementById("key-edit-submit"),
       keyEditCancel: document.getElementById("key-edit-cancel"),
@@ -1702,7 +1740,9 @@
         "access.handoff.revoke": "撤销交接码",
         "rotation.plan": "创建轮换计划",
         "rotation.apply": "轮换 Key",
-        "rotation.cleanup": "清理旧 Key"
+        "rotation.cleanup": "清理旧 Key",
+        "rotation.adapter.create": "创建轮换适配器",
+        "rotation.adapter.remove": "删除轮换适配器"
       }[action] || action;
     }
 
@@ -1723,6 +1763,9 @@
         OPERATOR_KEY_CONFLICT: "这个 Key 名称已经存在",
         OPERATOR_KEY_VALIDATION_FAILED: "这个 Key 没有通过平台验证",
         OPENROUTER_MANAGEMENT_KEY_INVALID: "这个 OpenRouter 管理 Key 没有通过验证",
+        ROTATION_ADAPTER_INVALID: "这个轮换适配器无法验证或已经不可用",
+        ROTATION_ADAPTER_CONFLICT: "适配器名称已存在，或仍有关联的 Key",
+        ROTATION_BINDING_INVALID: "所选 Key 无法通过这个适配器验证",
         OPERATOR_ROTATION_UNAVAILABLE: "这个 Key 暂时不能自动轮换",
         HANDOFF_DESCRIPTION_INVALID: "交接说明过长，或包含了像 Key 的内容",
         HANDOFF_CODE_TTL_INVALID: "交接码有效时间不正确",
@@ -1759,10 +1802,12 @@
       }
       const reason = item.rotation_reason;
       let text = labels.manual;
+      if (reason === "adapter-not-bound") text = "未绑定适配器";
+      if (reason === "manual-mode") text = "手动模式";
       if (reason === "provider-resource-unlinked") text = "等待关联管理端";
       if (reason === "secret-missing") text = "钥匙串缺值";
-      if (reason === "management-key-missing") text = "缺少管理 Key";
-      if (reason === "provider-not-supported") text = "暂不支持自动轮换";
+      if (reason === "adapter-credential-missing") text = "适配器凭据缺失";
+      if (reason === "adapter-unavailable") text = "适配器不可用";
       return `<span class="status warn">${escapeHtml(text)}</span>`;
     }
 
@@ -1771,21 +1816,95 @@
       if (item.rotation_reason === "provider-resource-unlinked") {
         return "等待关联管理端";
       }
+      if (item.rotation_reason === "adapter-not-bound") {
+        return "选择轮换适配器";
+      }
+      if (item.rotation_reason === "manual-mode") {
+        return "手动模式";
+      }
       if (item.rotation_reason === "secret-missing") {
         return "缺少 Key 值";
       }
-      if (item.rotation_reason === "management-key-missing") {
-        return "等待管理 Key";
+      if (item.rotation_reason === "adapter-credential-missing") {
+        return "修复适配器凭据";
       }
       return "自动轮换不可用";
     }
 
-    function managementSourceLabel(source) {
-      return {
-        "page-keychain": "已保存到本机钥匙串",
-        environment: "来自启动环境",
-        null: "尚未配置"
-      }[String(source)] || "尚未配置";
+    function adapterOptions(adapters, selectedId = "", includeEmpty = true) {
+      const empty = includeEmpty
+        ? `<option value="">不绑定，使用手动模式</option>`
+        : "";
+      return empty + adapters
+        .filter(adapter => adapter.status === "ready" && adapter.credential_present)
+        .map(adapter => `
+          <option value="${escapeHtml(adapter.adapter_id)}"
+            ${adapter.adapter_id === selectedId ? "selected" : ""}>
+            ${escapeHtml(adapter.adapter_name)} ·
+            ${escapeHtml(adapter.display_name || adapter.provider_preset)}
+          </option>
+        `).join("");
+    }
+
+    function renderAdapters(summary) {
+      const adapters = summary.rotation_adapters || [];
+      const presets = summary.provider_presets || [];
+      const currentPreset = elements.adapterPreset.value;
+      elements.adapterPreset.innerHTML = presets.map(preset => `
+        <option value="${escapeHtml(preset.preset_id)}">
+          ${escapeHtml(preset.display_name)}
+        </option>
+      `).join("");
+      if (presets.some(preset => preset.preset_id === currentPreset)) {
+        elements.adapterPreset.value = currentPreset;
+      }
+      elements.managementNotice.classList.toggle(
+        "hidden",
+        Boolean(adapters.length)
+      );
+      const readyCount = adapters.filter(
+        adapter => adapter.status === "ready" && adapter.credential_present
+      ).length;
+      elements.managementStatus.textContent = readyCount
+        ? `${readyCount} 个适配器可用`
+        : "尚未配置";
+      elements.managementStatus.className =
+        `management-status${readyCount ? " ok" : ""}`;
+      elements.adapterEmpty.classList.toggle(
+        "hidden",
+        Boolean(adapters.length)
+      );
+      elements.adapterList.innerHTML = adapters.map(adapter => `
+        <div class="group-item">
+          <div class="item-head">
+            <div>
+              <strong>${escapeHtml(adapter.adapter_name)}</strong>
+              <div class="muted small">
+                ${escapeHtml(adapter.display_name || adapter.provider_preset)} ·
+                ${adapter.credential_present ? "凭据已保存" : "凭据缺失"} ·
+                ${adapter.bound_key_count} 个绑定 Key
+              </div>
+            </div>
+            <button class="button ghost" type="button"
+              data-remove-adapter="${escapeHtml(adapter.adapter_id)}">
+              删除适配器
+            </button>
+          </div>
+        </div>
+      `).join("");
+      elements.addAdapter.innerHTML = adapterOptions(adapters);
+      const selectedAdapter = state.editingKey?.rotation_binding?.adapter_id || "";
+      elements.keyEditAdapter.innerHTML = adapterOptions(
+        adapters,
+        selectedAdapter
+      );
+      elements.adapterList
+        .querySelectorAll("button[data-remove-adapter]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            removeRotationAdapter(button.dataset.removeAdapter);
+          });
+        });
     }
 
     function renderAccessControls(summary) {
@@ -1991,19 +2110,7 @@
       elements.countAvailable.textContent = summary.counts.available;
       elements.countReady.textContent = summary.counts.rotation_ready;
       elements.countDue.textContent = summary.counts.due || 0;
-      elements.managementNotice.classList.toggle(
-        "hidden",
-        summary.openrouter_management_key_present
-      );
-      elements.managementStatus.textContent = managementSourceLabel(
-        summary.openrouter_management_key_source
-      );
-      elements.managementStatus.className =
-        `management-status${summary.openrouter_management_key_present ? " ok" : ""}`;
-      elements.managementRemove.classList.toggle(
-        "hidden",
-        summary.openrouter_management_key_source !== "page-keychain"
-      );
+      renderAdapters(summary);
       renderAccessControls(summary);
       elements.databasePath.textContent = summary.database_path || "";
 
@@ -2046,6 +2153,12 @@
                   <span class="muted small">
                     ${item.provider_resource_linked ? labels.linked : labels.unlinked}
                   </span>
+                  ${item.rotation_binding
+                    ? `<span class="muted small">
+                         适配器 ${escapeHtml(item.rotation_binding.adapter_name || item.rotation_binding.adapter_id)}
+                         · ${escapeHtml(item.rotation_binding.mode)}
+                       </span>`
+                    : `<span class="muted small">未绑定轮换适配器</span>`}
                   ${standby
                     ? `<span class="status ok">备用 v${escapeHtml(standby.version)} 已保存</span>
                        ${standby.note
@@ -2195,12 +2308,14 @@
     async function saveManagementKey(event) {
       event.preventDefault();
       if (state.busy) return;
+      const adapterName = elements.adapterName.value.trim();
+      const providerPreset = elements.adapterPreset.value;
       const secret = elements.managementSecret.value;
       elements.managementSecret.value = "";
-      if (!secret) {
+      if (!adapterName || !providerPreset || !secret) {
         setMessage(
           elements.managementMessage,
-          "请填写 OpenRouter 管理 Key。",
+          "请填写适配器名称、Provider 预设和管理凭据。",
           "error"
         );
         return;
@@ -2210,19 +2325,24 @@
       elements.managementSave.textContent = "正在验证…";
       setMessage(
         elements.managementMessage,
-        "正在用免费的 OpenRouter 管理接口验证。"
+        "正在验证管理凭据并创建适配器。"
       );
       try {
-        const result = await api("/api/management/openrouter", {
+        const result = await api("/api/rotation/adapters", {
           method: "POST",
-          body: { secret_value: secret }
+          body: {
+            adapter_name: adapterName,
+            provider_preset_id: providerPreset,
+            secret_value: secret
+          }
         });
         setMessage(
           elements.managementMessage,
-          `验证通过，已保存到本机钥匙串。管理账号当前有 ${result.management_key_count} 个 Key。`,
+          `适配器 ${result.adapter.adapter_name} 已验证并保存。现在可以把 Key 绑定到它。`,
           "success"
         );
-        showToast("OpenRouter 管理 Key 已保存");
+        elements.adapterName.value = "";
+        showToast("轮换适配器已创建");
         await loadSummary();
       } catch (error) {
         if (error.status === 401) {
@@ -2234,34 +2354,35 @@
         elements.managementSecret.value = "";
         state.busy = false;
         elements.managementSave.disabled = false;
-        elements.managementSave.textContent = "验证并保存";
+        elements.managementSave.textContent = "创建适配器";
       }
     }
 
-    async function removeManagementKey() {
+    async function removeRotationAdapter(adapterId) {
       if (state.busy) return;
-      if (!window.confirm("从本机钥匙串移除 OpenRouter 管理 Key？")) return;
+      const adapter = (state.summary?.rotation_adapters || []).find(
+        item => item.adapter_id === adapterId
+      );
+      if (!adapter) return;
+      if (!window.confirm(`删除适配器“${adapter.adapter_name}”？`)) return;
       state.busy = true;
-      elements.managementRemove.disabled = true;
       try {
-        const result = await api("/api/management/openrouter/remove", {
+        await api("/api/rotation/adapters/remove", {
           method: "POST",
-          body: {}
+          body: { adapter_id: adapterId }
         });
         setMessage(
           elements.managementMessage,
-          result.openrouter_management_key_present
-            ? `页面管理 Key 已移除，当前仍使用${managementSourceLabel(result.openrouter_management_key_source)}。`
-            : "OpenRouter 管理 Key 已从本机移除。",
+          `适配器 ${adapter.adapter_name} 已删除。`,
           "success"
         );
+        showToast("轮换适配器已删除");
         await loadSummary();
       } catch (error) {
         if (error.status === 401) showUnauthenticated();
         else setMessage(elements.managementMessage, error.message, "error");
       } finally {
         state.busy = false;
-        elements.managementRemove.disabled = false;
       }
     }
 
@@ -2501,6 +2622,12 @@
         .filter(binding => binding.binding_type === "environment")
         .map(binding => binding.env_var);
       elements.keyEditEnv.value = bindings[0] || "";
+      const adapters = state.summary?.rotation_adapters || [];
+      const selectedAdapter = item.rotation_binding?.adapter_id || "";
+      elements.keyEditAdapter.innerHTML = adapterOptions(
+        adapters,
+        selectedAdapter
+      );
       setMessage(elements.keyEditMessage, "");
       elements.keyEditDialog.showModal();
     }
@@ -2522,7 +2649,8 @@
         selector: state.editingKey.key_id,
         key_name: elements.keyEditName.value.trim(),
         label: elements.keyEditLabel.value.trim(),
-        env_var: elements.keyEditEnv.value.trim()
+        env_var: elements.keyEditEnv.value.trim(),
+        adapter_id: elements.keyEditAdapter.value
       };
       if (!body.key_name) {
         setMessage(elements.keyEditMessage, "请填写 Key 名称。", "error");
@@ -2530,13 +2658,18 @@
       }
       state.busy = true;
       elements.keyEditSubmit.disabled = true;
-      setMessage(elements.keyEditMessage, "正在保存 Key 元数据。");
+      setMessage(
+        elements.keyEditMessage,
+        body.adapter_id
+          ? "正在验证 Key 并更新轮换适配器。"
+          : "正在保存 Key 元数据并切换到手动模式。"
+      );
       try {
         await api("/api/keys/update", {
           method: "POST",
           body
         });
-        showToast("Key 元数据已更新");
+        showToast("Key 与轮换适配器已更新");
         closeKeyEditDialog();
         await loadSummary();
       } catch (error) {
@@ -2641,6 +2774,7 @@
       event.preventDefault();
       if (state.busy) return;
       const provider = elements.providerId.value;
+      const adapterId = elements.addAdapter.value;
       const keyName = elements.keyName.value.trim();
       const envVar = elements.envVar.value.trim();
       const dueDays = elements.dueDays.value;
@@ -2659,6 +2793,7 @@
           method: "POST",
           body: {
             provider_id: provider,
+            adapter_id: adapterId || null,
             key_name: keyName,
             secret_value: secret,
             env_var: envVar || null,
@@ -2667,13 +2802,14 @@
         });
         setMessage(
           elements.addMessage,
-          result.key.provider_resource_linked
-            ? "Key 已保存并关联管理端。"
-            : "Key 已保存；页面没有显示或返回 Key 内容。",
+          result.key.rotation_ready
+            ? "Key 已验证，并已列入自动轮换项。"
+            : "Key 已保存为手动模式；页面没有显示或返回 Key 内容。",
           "success"
         );
         elements.keyName.value = "";
         elements.envVar.value = "";
+        elements.addAdapter.value = "";
         elements.dueDays.value = "30";
         await loadSummary();
       } catch (error) {
@@ -3006,7 +3142,6 @@
     elements.logoutButton.addEventListener("click", logout);
     elements.refreshButton.addEventListener("click", loadSummary);
     elements.managementForm.addEventListener("submit", saveManagementKey);
-    elements.managementRemove.addEventListener("click", removeManagementKey);
     elements.groupForm.addEventListener("submit", saveGroup);
     elements.agentRegisterForm.addEventListener("submit", registerAgent);
     elements.agentAuthorizeForm.addEventListener("submit", authorizeAgent);
@@ -3051,8 +3186,8 @@
     elements.providerId.addEventListener("change", () => {
       const openrouter = elements.providerId.value === "openrouter";
       elements.providerHint.textContent = openrouter
-        ? "保存前会用一次免费请求验证这个 OpenRouter Key。"
-        : "当前可以保存非敏感元数据和 Key 内容，但暂不支持自动轮换。";
+        ? "选择 OpenRouter 适配器后会用免费只读请求验证并启用自动轮换。"
+        : "未选择匹配适配器时，Key 会作为普通手动模式 Key 保存。";
     });
     elements.rotationApply.addEventListener("click", applyRotation);
     elements.rotationCancel.addEventListener("click", closeRotationDialog);

@@ -14,6 +14,7 @@ from keyrotator.access.handoff import HandoffService, parse_handoff_ttl
 from keyrotator.access.resolver import KeyResolver
 from keyrotator.access.secret_store import (
     MacOSKeychainSecretStore,
+    SecretRead,
     SecretWrite,
     keychain_secret_service,
 )
@@ -43,6 +44,15 @@ from keyrotator.providers.openrouter import (
     OpenRouterRotationAdapter,
     ProviderCredentialInvalidError,
 )
+from keyrotator.rotation.adapters import (
+    AdapterCredentialStore,
+    BoundOpenRouterAdapter,
+    RotationProviderPreset,
+    adapter_credential_service,
+    build_openrouter_adapter,
+    list_provider_presets,
+    provider_preset,
+)
 from keyrotator.rotation.service import RotationService
 from keyrotator.rotation.backends import (
     BackendRegistration,
@@ -53,6 +63,11 @@ from keyrotator.state.db import database_connection
 from keyrotator.state.handoff import HandoffCodeRepository
 from keyrotator.state.agents import AgentNameConflictError
 from keyrotator.state.migrate import default_database_path, initialize_database
+from keyrotator.state.rotation_adapters import (
+    KeyRotationBinding,
+    RotationAdapterRecord,
+    RotationAdapterRepository,
+)
 from keyrotator.state.schema import metadata_json
 
 
@@ -96,6 +111,18 @@ class OpenRouterManagementKeyInvalidError(KeyrotatorError):
 
 class OperatorRotationUnavailableError(KeyrotatorError):
     code = "OPERATOR_ROTATION_UNAVAILABLE"
+
+
+class RotationAdapterConflictError(KeyrotatorError):
+    code = "ROTATION_ADAPTER_CONFLICT"
+
+
+class RotationAdapterInvalidError(KeyrotatorError):
+    code = "ROTATION_ADAPTER_INVALID"
+
+
+class RotationBindingInvalidError(KeyrotatorError):
+    code = "ROTATION_BINDING_INVALID"
 
 
 class HumanAuthProtocol(Protocol):
@@ -181,6 +208,13 @@ class ManagementKeyValidatorProtocol(Protocol):
         """Validate a management credential and return its key count."""
 
 
+AdapterStoreFactoryProtocol = Callable[[str], AdapterCredentialStore]
+AdapterRuntimeFactoryProtocol = Callable[
+    [Callable[[], SecretMaterial | None]],
+    OpenRouterRotationAdapter,
+]
+
+
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
@@ -215,11 +249,13 @@ class LocalOperatorService:
         session_database_path: Path | None = None,
         authenticator: HumanAuthProtocol | None = None,
         session_manager: SessionManager | None = None,
-        secret_store: SecretWrite | None = None,
+        secret_store: SecretWrite | SecretRead | None = None,
         keychain: SecretPresenceProtocol | None = None,
         management_key_store: ManagementKeyStoreProtocol | None = None,
         management_key_validator: ManagementKeyValidatorProtocol | None = None,
         key_inspector: KeyInspectorProtocol | None = None,
+        adapter_store_factory: AdapterStoreFactoryProtocol | None = None,
+        adapter_runtime_factory: AdapterRuntimeFactoryProtocol | None = None,
         rotation_service: RotationProtocol | None = None,
         handoff_service: HandoffProtocol | None = None,
         group_service: KeyGroupService | None = None,
@@ -243,6 +279,26 @@ class LocalOperatorService:
             secret_store or MacOSKeychainSecretStore()
         )
         self.keychain = keychain or KeychainClient()
+        self.rotation_adapters = RotationAdapterRepository(
+            self.database_path
+        )
+        self.provider_presets = list_provider_presets()
+        if adapter_store_factory is None:
+            keychain_client = (
+                self.keychain
+                if isinstance(self.keychain, KeychainClient)
+                else None
+            )
+            adapter_store_factory = (
+                lambda service: AdapterCredentialStore(
+                    credential_service=service,
+                    keychain=keychain_client,
+                )
+            )
+        self._adapter_store_factory = adapter_store_factory
+        self._adapter_runtime_factory = (
+            adapter_runtime_factory or build_openrouter_adapter
+        )
         self.management_key_store = (
             management_key_store
             or OpenRouterManagementKeyStore(
@@ -257,8 +313,12 @@ class LocalOperatorService:
             management_credential=self.management_key_store.credential,
         )
         self.key_inspector = key_inspector or openrouter_adapter
+        self._key_inspector_injected = key_inspector is not None
         self.management_key_validator = (
             management_key_validator or openrouter_adapter
+        )
+        self._management_key_validator_injected = (
+            management_key_validator is not None
         )
         if rotation_service is not None:
             self.rotation_service = rotation_service
@@ -267,7 +327,10 @@ class LocalOperatorService:
             backends["openrouter"] = BackendRegistration(
                 name="openrouter",
                 kind="provider-api",
-                adapter=openrouter_adapter,
+                adapter=BoundOpenRouterAdapter(
+                    self.database_path,
+                    store_factory=self._adapter_store_factory,
+                ),
                 persist_secret=True,
             )
             self.rotation_service = RotationService(
@@ -409,6 +472,13 @@ class LocalOperatorService:
                 FROM rotation_versions
                 """
             ).fetchall()
+            binding_rows = connection.execute(
+                """
+                SELECT key_id, adapter_id, mode, enabled, verified_at,
+                       last_error_code, created_at, updated_at
+                FROM key_rotation_bindings
+                """
+            ).fetchall()
             session_row = connection.execute(
                 """
                 SELECT COUNT(*) AS count
@@ -426,6 +496,30 @@ class LocalOperatorService:
             (str(row["key_id"]), int(row["version"])): row
             for row in version_rows
         }
+        bindings: dict[str, KeyRotationBinding] = {}
+        for row in binding_rows:
+            bindings[str(row["key_id"])] = KeyRotationBinding(
+                key_id=str(row["key_id"]),
+                adapter_id=str(row["adapter_id"]),
+                mode=str(row["mode"]),
+                enabled=bool(row["enabled"]),
+                verified_at=str(row["verified_at"]),
+                last_error_code=(
+                    str(row["last_error_code"])
+                    if row["last_error_code"] is not None
+                    else None
+                ),
+                created_at=str(row["created_at"]),
+                updated_at=str(row["updated_at"]),
+            )
+        adapter_records = {
+            record.adapter_id: record
+            for record in self.rotation_adapters.list()
+        }
+        public_adapters = [
+            self._adapter_public(record)
+            for record in adapter_records.values()
+        ]
         standby_by_key: dict[str, sqlite3.Row] = {}
         for row in version_rows:
             if str(row["state"]) != "standby":
@@ -455,17 +549,43 @@ class LocalOperatorService:
                 key.storage_service,
                 key.active_version,
             )
-            backend = (
-                "openrouter"
-                if key.provider_id.casefold() == "openrouter"
+            binding = bindings.get(key.key_id)
+            adapter_record = (
+                adapter_records.get(binding.adapter_id)
+                if binding is not None
                 else None
             )
+            adapter_preset = (
+                provider_preset(adapter_record.provider_preset)
+                if adapter_record is not None
+                else None
+            )
+            adapter_store = (
+                self._adapter_store(adapter_record)
+                if adapter_record is not None
+                else None
+            )
+            adapter_credential_present = bool(
+                adapter_store is not None
+                and adapter_store.source() is not None
+            )
+            adapter_ready = bool(
+                adapter_record is not None
+                and adapter_record.status == "ready"
+                and adapter_credential_present
+                and adapter_preset is not None
+                and adapter_preset.provider_id == key.provider_id.casefold()
+            )
+            backend = adapter_preset.backend_name if adapter_ready else None
             rotation_ready = bool(
                 key.available
                 and secret_present
                 and resource_linked
+                and binding is not None
+                and binding.mode == "automatic"
+                and binding.enabled
+                and adapter_ready
                 and backend is not None
-                and management_key_present
             )
             if key.available and secret_present:
                 available_count += 1
@@ -512,10 +632,30 @@ class LocalOperatorService:
                     "rotation_backend": backend,
                     "rotation_ready": rotation_ready,
                     "rotation_reason": self._rotation_reason(
-                        provider_id=key.provider_id,
+                        binding=binding,
                         secret_present=secret_present,
                         resource_linked=resource_linked,
-                        management_key_present=management_key_present,
+                        adapter_ready=adapter_ready,
+                        adapter_credential_present=(
+                            adapter_credential_present
+                        ),
+                    ),
+                    "rotation_binding": (
+                        {
+                            **binding.as_dict(),
+                            "adapter_name": (
+                                adapter_record.adapter_name
+                                if adapter_record is not None
+                                else None
+                            ),
+                            "provider_preset": (
+                                adapter_record.provider_preset
+                                if adapter_record is not None
+                                else None
+                            ),
+                        }
+                        if binding is not None
+                        else None
                     ),
                     "active_version_state": (
                         str(version_row["state"])
@@ -585,6 +725,10 @@ class LocalOperatorService:
                 management_key_present
             ),
             "openrouter_management_key_source": management_key_source,
+            "provider_presets": [
+                preset.as_dict() for preset in self.provider_presets
+            ],
+            "rotation_adapters": public_adapters,
             "active_session_count": (
                 int(session_row["count"]) if session_row is not None else 0
             ),
@@ -635,6 +779,204 @@ class LocalOperatorService:
         if due_at <= now + timedelta(days=7):
             return "due"
         return "current"
+
+    def _adapter_store(
+        self,
+        adapter: RotationAdapterRecord,
+    ) -> AdapterCredentialStore:
+        return self._adapter_store_factory(adapter.credential_service)
+
+    def _adapter_runtime(
+        self,
+        adapter: RotationAdapterRecord,
+    ) -> OpenRouterRotationAdapter:
+        store = self._adapter_store(adapter)
+        if store.source() is None:
+            raise RotationAdapterInvalidError(
+                "the rotation adapter management credential is unavailable"
+            )
+        return self._adapter_runtime_factory(store.credential)
+
+    def _adapter_public(
+        self,
+        adapter: RotationAdapterRecord,
+    ) -> dict[str, object]:
+        store = self._adapter_store(adapter)
+        preset = provider_preset(adapter.provider_preset)
+        return {
+            **adapter.as_dict(),
+            "display_name": (
+                preset.display_name if preset is not None else adapter.provider_preset
+            ),
+            "credential_present": store.source() is not None,
+            "bound_key_count": self.rotation_adapters.bound_key_count(
+                adapter.adapter_id
+            ),
+        }
+
+    def create_rotation_adapter(
+        self,
+        token: str | None,
+        *,
+        adapter_name: object,
+        provider_preset_id: object,
+        secret_value: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(provider_preset_id, str):
+            raise RotationAdapterInvalidError(
+                "the rotation Provider preset is invalid"
+            )
+        preset = provider_preset(provider_preset_id.strip())
+        if preset is None:
+            raise RotationAdapterInvalidError(
+                "the rotation Provider preset is unavailable"
+            )
+        clean_name = self._key_name(adapter_name)
+        value = self._secret_value(secret_value)
+        adapter_id = f"adapter_{secrets.token_hex(8)}"
+        credential_service = adapter_credential_service(adapter_id)
+        store = self._adapter_store_factory(credential_service)
+        runtime = self._adapter_runtime_factory(store.credential)
+        try:
+            if self._management_key_validator_injected:
+                key_count = (
+                    self.management_key_validator
+                    .validate_management_credential(
+                        SecretMaterial(value)
+                    )
+                )
+            else:
+                key_count = runtime.validate_management_credential(
+                    SecretMaterial(value)
+                )
+        except (
+            ProviderCredentialInvalidError,
+            OSError,
+            RuntimeError,
+            ValueError,
+        ):
+            raise RotationAdapterInvalidError(
+                "the rotation adapter management credential could not be verified"
+            ) from None
+        try:
+            store.set(value)
+        except Exception:
+            raise OperatorInputInvalidError(
+                "the rotation adapter management credential could not be stored"
+            ) from None
+        finally:
+            value = ""
+
+        timestamp = _timestamp(self.now())
+        try:
+            record = self.rotation_adapters.create(
+                adapter_id=adapter_id,
+                adapter_name=clean_name,
+                provider_preset=preset.preset_id,
+                credential_service=credential_service,
+                metadata={
+                    "provider_id": preset.provider_id,
+                    "backend_name": preset.backend_name,
+                    "management_key_count": key_count,
+                },
+                created_at=timestamp,
+                last_verified_at=timestamp,
+            )
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    append_event(
+                        connection,
+                        occurred_at=timestamp,
+                        actor_type="human",
+                        actor_id="local-user",
+                        action="rotation.adapter.create",
+                        result="success",
+                        metadata={
+                            "adapter_id": record.adapter_id,
+                            "provider_preset": record.provider_preset,
+                            "management_key_count": key_count,
+                        },
+                    )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+        except sqlite3.IntegrityError:
+            store.remove()
+            raise RotationAdapterConflictError(
+                "a rotation adapter with this name already exists"
+            ) from None
+        except Exception:
+            try:
+                self.rotation_adapters.remove(adapter_id)
+            except Exception:
+                pass
+            store.remove()
+            raise OperatorInputInvalidError(
+                "the rotation adapter could not be stored"
+            ) from None
+        return {
+            "ok": True,
+            "adapter": self._adapter_public(record),
+            "secret_values": "never_returned",
+        }
+
+    def remove_rotation_adapter(
+        self,
+        token: str | None,
+        *,
+        adapter_id: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        selected = adapter_id.strip() if isinstance(adapter_id, str) else ""
+        record = self.rotation_adapters.get(selected)
+        if record is None:
+            raise RotationAdapterInvalidError(
+                "the selected rotation adapter is unavailable"
+            )
+        if self.rotation_adapters.bound_key_count(record.adapter_id):
+            raise RotationAdapterConflictError(
+                "detach Keys before removing this rotation adapter"
+            )
+        store = self._adapter_store(record)
+        try:
+            store.remove()
+        except Exception:
+            raise OperatorInputInvalidError(
+                "the rotation adapter credential could not be removed"
+            ) from None
+        if not self.rotation_adapters.remove(record.adapter_id):
+            raise RotationAdapterInvalidError(
+                "the selected rotation adapter is unavailable"
+            )
+        occurred_at = _timestamp(self.now())
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                append_event(
+                    connection,
+                    occurred_at=occurred_at,
+                    actor_type="human",
+                    actor_id="local-user",
+                    action="rotation.adapter.remove",
+                    result="success",
+                    metadata={
+                        "adapter_id": record.adapter_id,
+                        "provider_preset": record.provider_preset,
+                    },
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return {
+            "ok": True,
+            "removed": True,
+            "adapter_id": record.adapter_id,
+            "secret_values": "never_returned",
+        }
 
     def set_openrouter_management_key(
         self,
@@ -1023,20 +1365,68 @@ class LocalOperatorService:
     @staticmethod
     def _rotation_reason(
         *,
-        provider_id: str,
+        binding: KeyRotationBinding | None,
         secret_present: bool,
         resource_linked: bool,
-        management_key_present: bool,
+        adapter_ready: bool,
+        adapter_credential_present: bool,
     ) -> str:
-        if provider_id.casefold() != "openrouter":
-            return "provider-not-supported"
         if not secret_present:
             return "secret-missing"
+        if binding is None:
+            return "adapter-not-bound"
+        if binding.mode != "automatic" or not binding.enabled:
+            return "manual-mode"
+        if not adapter_credential_present:
+            return "adapter-credential-missing"
+        if not adapter_ready:
+            return "adapter-unavailable"
         if not resource_linked:
             return "provider-resource-unlinked"
-        if not management_key_present:
-            return "management-key-missing"
         return "ready"
+
+    def _inspect_rotation_binding(
+        self,
+        *,
+        provider_id: str,
+        secret: str,
+        adapter_id: str,
+    ) -> tuple[RotationAdapterRecord, OpenRouterCredentialInspection]:
+        adapter = self.rotation_adapters.get(adapter_id)
+        if adapter is None or adapter.status != "ready":
+            raise RotationBindingInvalidError(
+                "the selected rotation adapter is unavailable"
+            )
+        preset = provider_preset(adapter.provider_preset)
+        if preset is None or preset.provider_id != provider_id.casefold():
+            raise RotationBindingInvalidError(
+                "the selected rotation adapter does not match this Provider"
+            )
+        try:
+            runtime = self._adapter_runtime(adapter)
+            inspector = (
+                self.key_inspector
+                if self._key_inspector_injected
+                else runtime
+            )
+            inspection = inspector.inspect_credential(
+                SecretMaterial(secret)
+            )
+        except (
+            ProviderCredentialInvalidError,
+            RotationAdapterInvalidError,
+            OSError,
+            RuntimeError,
+            ValueError,
+        ):
+            raise RotationBindingInvalidError(
+                "the selected Key could not be verified for this adapter"
+            ) from None
+        if not inspection.resource_id:
+            raise RotationBindingInvalidError(
+                "the selected Key cannot be linked to its Provider resource"
+            )
+        return adapter, inspection
 
     def add_key(
         self,
@@ -1045,6 +1435,7 @@ class LocalOperatorService:
         key_name: object,
         provider_id: object,
         secret_value: object,
+        adapter_id: object = None,
         env_var: object = None,
         due_in_days: object = 30,
         source: str = "operator-page",
@@ -1055,23 +1446,21 @@ class LocalOperatorService:
         clean_name = self._key_name(key_name)
         clean_provider = self._provider_id(provider_id)
         secret = self._secret_value(secret_value)
+        clean_adapter_id = (
+            adapter_id.strip()
+            if isinstance(adapter_id, str) and adapter_id.strip()
+            else None
+        )
         clean_env = self._environment_binding(env_var)
         interval_days = self._due_days(due_in_days)
         inspection: OpenRouterCredentialInspection | None = None
-        if clean_provider == "openrouter":
-            try:
-                inspection = self.key_inspector.inspect_credential(
-                    SecretMaterial(secret)
-                )
-            except (
-                ProviderCredentialInvalidError,
-                OSError,
-                RuntimeError,
-                ValueError,
-            ):
-                raise OperatorKeyValidationError(
-                    "the OpenRouter key could not be verified"
-                ) from None
+        selected_adapter: RotationAdapterRecord | None = None
+        if clean_adapter_id is not None:
+            selected_adapter, inspection = self._inspect_rotation_binding(
+                provider_id=clean_provider,
+                secret=secret,
+                adapter_id=clean_adapter_id,
+            )
 
         timestamp = _timestamp(self.now())
         next_due = _timestamp(self.now() + timedelta(days=interval_days))
@@ -1093,7 +1482,7 @@ class LocalOperatorService:
             "operator": operator_metadata,
         }
         rotation_capability = (
-            "automatic" if clean_provider == "openrouter" else "manual"
+            "automatic" if selected_adapter is not None else "manual"
         )
         provider_resource_id = (
             inspection.resource_id if inspection is not None else None
@@ -1160,6 +1549,24 @@ class LocalOperatorService:
                             timestamp,
                         ),
                     )
+                    if selected_adapter is not None:
+                        connection.execute(
+                            """
+                            INSERT INTO key_rotation_bindings (
+                                key_id, adapter_id, mode, enabled,
+                                verified_at, last_error_code,
+                                created_at, updated_at
+                            )
+                            VALUES (?, ?, 'automatic', 1, ?, NULL, ?, ?)
+                            """,
+                            (
+                                key_id,
+                                selected_adapter.adapter_id,
+                                verified_at,
+                                timestamp,
+                                timestamp,
+                            ),
+                        )
                     secret_write_started = True
                     self.secret_store.write(
                         storage_service=storage_service,
@@ -1179,6 +1586,11 @@ class LocalOperatorService:
                             "provider_verified": inspection is not None,
                             "provider_resource_linked": bool(
                                 provider_resource_id
+                            ),
+                            "adapter_id": (
+                                selected_adapter.adapter_id
+                                if selected_adapter is not None
+                                else None
                             ),
                             "source": source,
                         },
@@ -1214,10 +1626,11 @@ class LocalOperatorService:
                 "secret_present": True,
                 "provider_resource_linked": bool(provider_resource_id),
                 "rotation_capability": rotation_capability,
-                "rotation_ready": bool(
-                    provider_resource_id
-                    and clean_provider == "openrouter"
-                    and self.management_key_store.source() is not None
+                "rotation_ready": selected_adapter is not None,
+                "rotation_binding": (
+                    self.rotation_adapters.binding_for_key(key_id).as_dict()
+                    if selected_adapter is not None
+                    else None
                 ),
             },
             "secret_values": "never_returned",
@@ -1231,6 +1644,7 @@ class LocalOperatorService:
         key_name: object,
         label: object,
         env_var: object,
+        adapter_id: object = None,
     ) -> dict[str, object]:
         self._require_session(token)
         selector_text = selector.strip() if isinstance(selector, str) else ""
@@ -1245,6 +1659,37 @@ class LocalOperatorService:
         clean_name = self._key_name(key_name)
         clean_label = label.strip()[:128] or clean_name
         clean_env = self._environment_binding(env_var)
+        adapter_choice_provided = adapter_id is not None
+        clean_adapter_id = (
+            adapter_id.strip()
+            if isinstance(adapter_id, str) and adapter_id.strip()
+            else None
+        )
+        selected_adapter: RotationAdapterRecord | None = None
+        inspection: OpenRouterCredentialInspection | None = None
+        if clean_adapter_id is not None:
+            if (
+                selected.storage_service is None
+                or selected.active_version is None
+            ):
+                raise RotationBindingInvalidError(
+                    "the selected Key has no active secret"
+                )
+            try:
+                secret = self.secret_store.read(
+                    storage_service=selected.storage_service,
+                    active_version=int(selected.active_version),
+                )
+            except Exception:
+                raise RotationBindingInvalidError(
+                    "the selected Key secret is unavailable"
+                ) from None
+            selected_adapter, inspection = self._inspect_rotation_binding(
+                provider_id=selected.provider_id,
+                secret=secret,
+                adapter_id=clean_adapter_id,
+            )
+            secret = ""
         timestamp = _timestamp(self.now())
         initialize_database(self.database_path)
         try:
@@ -1269,6 +1714,18 @@ class LocalOperatorService:
                     if not isinstance(aliases, list):
                         aliases = []
                     metadata["aliases"] = aliases
+                    if inspection is not None:
+                        operator_metadata = metadata.get("operator")
+                        if not isinstance(operator_metadata, dict):
+                            operator_metadata = {}
+                        operator_metadata["provider_metadata"] = dict(
+                            inspection.metadata
+                        )
+                        if inspection.provider_name:
+                            operator_metadata["provider_name"] = (
+                                inspection.provider_name
+                            )
+                        metadata["operator"] = operator_metadata
                     connection.execute(
                         """
                         UPDATE keys
@@ -1340,6 +1797,71 @@ class LocalOperatorService:
                             "DELETE FROM key_bindings WHERE binding_id = ?",
                             (str(binding["binding_id"]),),
                         )
+                    if adapter_choice_provided:
+                        if selected_adapter is None:
+                            connection.execute(
+                                """
+                                DELETE FROM key_rotation_bindings
+                                WHERE key_id = ?
+                                """,
+                                (selected.key_id,),
+                            )
+                            connection.execute(
+                                """
+                                UPDATE keys
+                                SET rotation_capability = 'manual'
+                                WHERE key_id = ?
+                                """,
+                                (selected.key_id,),
+                            )
+                        else:
+                            assert inspection is not None
+                            connection.execute(
+                                """
+                                UPDATE rotation_versions
+                                SET provider_resource_id = ?,
+                                    verified_at = ?
+                                WHERE key_id = ? AND version = ?
+                                """,
+                                (
+                                    inspection.resource_id,
+                                    timestamp,
+                                    selected.key_id,
+                                    int(selected.active_version),
+                                ),
+                            )
+                            connection.execute(
+                                """
+                                INSERT INTO key_rotation_bindings (
+                                    key_id, adapter_id, mode, enabled,
+                                    verified_at, last_error_code,
+                                    created_at, updated_at
+                                )
+                                VALUES (?, ?, 'automatic', 1, ?, NULL, ?, ?)
+                                ON CONFLICT(key_id) DO UPDATE SET
+                                    adapter_id = excluded.adapter_id,
+                                    mode = 'automatic',
+                                    enabled = 1,
+                                    verified_at = excluded.verified_at,
+                                    last_error_code = NULL,
+                                    updated_at = excluded.updated_at
+                                """,
+                                (
+                                    selected.key_id,
+                                    selected_adapter.adapter_id,
+                                    timestamp,
+                                    timestamp,
+                                    timestamp,
+                                ),
+                            )
+                            connection.execute(
+                                """
+                                UPDATE keys
+                                SET rotation_capability = 'automatic'
+                                WHERE key_id = ?
+                                """,
+                                (selected.key_id,),
+                            )
                     old_env = (
                         str(binding["env_var"])
                         if binding is not None
@@ -1356,6 +1878,11 @@ class LocalOperatorService:
                         metadata={
                             "name_changed": clean_name != row["key_name"],
                             "environment_changed": clean_env != old_env,
+                            "adapter_id": (
+                                selected_adapter.adapter_id
+                                if selected_adapter is not None
+                                else clean_adapter_id
+                            ),
                         },
                     )
                     connection.commit()
@@ -1383,6 +1910,13 @@ class LocalOperatorService:
                 "label": clean_label,
                 "env_var": clean_env,
             },
+            "rotation_binding": (
+                self.rotation_adapters.binding_for_key(
+                    selected.key_id
+                ).as_dict()
+                if adapter_choice_provided and selected_adapter is not None
+                else None
+            ),
             "secret_values": "never_returned",
         }
 
@@ -1918,7 +2452,7 @@ class LocalOperatorService:
         self,
         token: str | None,
         selector: object,
-    ) -> str:
+    ) -> tuple[str, str]:
         self._require_session(token)
         selected = selector.strip() if isinstance(selector, str) else ""
         if not selected:
@@ -1931,13 +2465,30 @@ class LocalOperatorService:
             raise OperatorInputInvalidError(
                 "the selected key is unavailable"
             ) from None
-        if key.provider_id.casefold() != "openrouter":
+        binding = self.rotation_adapters.binding_for_key(key.key_id)
+        if (
+            binding is None
+            or binding.mode != "automatic"
+            or not binding.enabled
+        ):
             raise OperatorRotationUnavailableError(
-                "automatic rotation currently supports OpenRouter only"
+                "the selected key has no automatic rotation adapter"
             )
-        if self.management_key_store.source() is None:
+        adapter = self.rotation_adapters.get(binding.adapter_id)
+        preset = (
+            provider_preset(adapter.provider_preset)
+            if adapter is not None
+            else None
+        )
+        if (
+            adapter is None
+            or adapter.status != "ready"
+            or preset is None
+            or preset.provider_id != key.provider_id.casefold()
+            or self._adapter_store(adapter).source() is None
+        ):
             raise OperatorRotationUnavailableError(
-                "the OpenRouter management key is not available"
+                "the selected rotation adapter is unavailable"
             )
         if key.active_version is None:
             raise OperatorRotationUnavailableError(
@@ -1959,7 +2510,7 @@ class LocalOperatorService:
             raise OperatorRotationUnavailableError(
                 "the OpenRouter key is not linked to its management record"
             )
-        return key.key_id
+        return key.key_id, preset.backend_name
 
     def plan_rotation(
         self,
@@ -1967,11 +2518,11 @@ class LocalOperatorService:
         *,
         selector: object,
     ) -> dict[str, object]:
-        key_id = self._rotation_target(token, selector)
+        key_id, backend_name = self._rotation_target(token, selector)
         plan = self.rotation_service.plan(
             AuthorizationIdentity(principal_type="human"),
             selector=key_id,
-            backend_name="openrouter",
+            backend_name=backend_name,
         )
         return {
             "ok": True,
@@ -1998,7 +2549,7 @@ class LocalOperatorService:
         plan_digest: object,
         idempotency_id: object,
     ) -> dict[str, object]:
-        key_id = self._rotation_target(token, selector)
+        key_id, backend_name = self._rotation_target(token, selector)
         digest = (
             plan_digest.strip() if isinstance(plan_digest, str) else ""
         )
@@ -2014,7 +2565,7 @@ class LocalOperatorService:
         result = self.rotation_service.apply(
             AuthorizationIdentity(principal_type="human"),
             selector=key_id,
-            backend_name="openrouter",
+            backend_name=backend_name,
             plan_digest=digest,
             idempotency_id=request_id,
         )
