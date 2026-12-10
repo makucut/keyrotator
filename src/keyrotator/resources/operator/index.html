@@ -754,7 +754,10 @@
               正在检查
             </span>
             <button id="run-due-button" class="button ghost" type="button">
-              检查到期项
+              预览到期项
+            </button>
+            <button id="run-due-commit" class="button hidden" type="button">
+              执行到期轮换
             </button>
           </div>
         </div>
@@ -1409,6 +1412,7 @@
       managementSave: document.getElementById("management-save"),
       managementMessage: document.getElementById("management-message"),
       runDueButton: document.getElementById("run-due-button"),
+      runDueCommit: document.getElementById("run-due-commit"),
       dueResult: document.getElementById("due-result"),
       groupForm: document.getElementById("group-form"),
       groupName: document.getElementById("group-name"),
@@ -2396,33 +2400,74 @@
 
     async function checkDueRotations() {
       if (state.busy) return;
-      if (!window.confirm(
-        "现在检查到期项，并对最多 5 个已绑定自动适配器的 Key 执行轮换？"
-      )) return;
       state.busy = true;
       elements.runDueButton.disabled = true;
-      elements.runDueButton.textContent = "正在检查…";
+      elements.runDueCommit.classList.add("hidden");
+      elements.runDueButton.textContent = "正在预览…";
       elements.dueResult.classList.remove("hidden");
       elements.dueResult.className = "notice";
-      elements.dueResult.textContent = "正在检查到期 Key。";
+      elements.dueResult.textContent = "正在生成只读到期预览。";
+      try {
+        const result = await api("/api/rotation/run-due", {
+          method: "POST",
+          body: { limit: 5, dry_run: true }
+        });
+        const rotateCount = (result.would_rotate || []).filter(
+          item => item.action === "rotate"
+        ).length;
+        const fallbackCount = (result.would_rotate || []).filter(
+          item => item.action === "fallback-to-manual"
+        ).length;
+        const reminderCount = (result.manual_reminders || []).length;
+        const skippedCount = (result.skipped || []).length;
+        elements.dueResult.className =
+          `notice${fallbackCount ? " warn" : ""}`;
+        elements.dueResult.textContent =
+          `预览 ${result.due_count} 个到期项：可轮换 ${rotateCount} 个，` +
+          `预计回退手动 ${fallbackCount} 个，提醒 ${reminderCount} 个，` +
+          `等待 ${skippedCount} 个。`;
+        elements.runDueCommit.textContent =
+          `执行 ${rotateCount} 个到期轮换`;
+        elements.runDueCommit.classList.toggle(
+          "hidden",
+          rotateCount === 0
+        );
+        showToast("到期预览已完成");
+      } catch (error) {
+        elements.dueResult.className = "notice warn";
+        elements.dueResult.textContent = error.message;
+        if (error.status === 401) showUnauthenticated();
+      } finally {
+        state.busy = false;
+        elements.runDueButton.disabled = false;
+        elements.runDueButton.textContent = "预览到期项";
+      }
+    }
+
+    async function runDueRotations() {
+      if (state.busy) return;
+      if (!window.confirm(
+        "确认执行预览中的到期轮换？失败项会保留当前 Key 并切回手动模式。"
+      )) return;
+      state.busy = true;
+      elements.runDueCommit.disabled = true;
+      elements.runDueCommit.textContent = "正在执行…";
       try {
         const result = await api("/api/rotation/run-due", {
           method: "POST",
           body: { limit: 5, dry_run: false }
         });
         const fallbackCount = (result.fallbacks || []).length;
-        const reminderCount = (result.manual_reminders || []).length;
-        const skippedCount = (result.skipped || []).length;
         elements.dueResult.className =
           `notice${fallbackCount ? " warn" : ""}`;
         elements.dueResult.textContent =
           `检查 ${result.due_count} 个到期项，轮换 ${result.rotated.length} 个，` +
-          `回退手动 ${fallbackCount} 个，提醒 ${reminderCount} 个，` +
-          `等待 ${skippedCount} 个。`;
+          `回退手动 ${fallbackCount} 个，提醒 ${result.manual_reminders.length} 个。`;
+        elements.runDueCommit.classList.add("hidden");
         showToast(
           result.rotated.length
             ? "到期轮换已完成"
-            : "到期检查已完成"
+            : "到期轮换未产生变更"
         );
         await loadSummary();
       } catch (error) {
@@ -2431,8 +2476,8 @@
         if (error.status === 401) showUnauthenticated();
       } finally {
         state.busy = false;
-        elements.runDueButton.disabled = false;
-        elements.runDueButton.textContent = "检查到期项";
+        elements.runDueCommit.disabled = false;
+        elements.runDueCommit.textContent = "执行到期轮换";
       }
     }
 
@@ -3193,6 +3238,7 @@
     elements.refreshButton.addEventListener("click", loadSummary);
     elements.managementForm.addEventListener("submit", saveManagementKey);
     elements.runDueButton.addEventListener("click", checkDueRotations);
+    elements.runDueCommit.addEventListener("click", runDueRotations);
     elements.groupForm.addEventListener("submit", saveGroup);
     elements.agentRegisterForm.addEventListener("submit", registerAgent);
     elements.agentAuthorizeForm.addEventListener("submit", authorizeAgent);
