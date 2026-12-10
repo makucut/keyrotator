@@ -13,7 +13,22 @@ RELEASE_TAG = re.compile(r"^v(?P<version>\d+\.\d+\.\d+)$")
 SOURCE_VERSION = re.compile(r'__version__\s*=\s*"(?P<version>[^"]+)"')
 
 
-def verify(tag: str) -> str:
+def release_notes(version: str) -> str:
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    pattern = re.compile(
+        rf"^## \[{re.escape(version)}\][^\n]*\n(?P<body>.*?)(?=^## \[|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    match = pattern.search(changelog)
+    if match is None:
+        raise ValueError(f"CHANGELOG.md does not contain version {version}")
+    notes = match.group("body").strip()
+    if not notes:
+        raise ValueError(f"CHANGELOG.md version {version} has no release notes")
+    return notes + "\n"
+
+
+def verify(tag: str) -> tuple[str, str]:
     match = RELEASE_TAG.fullmatch(tag)
     if match is None:
         raise ValueError("release tag must match vMAJOR.MINOR.PATCH")
@@ -36,22 +51,25 @@ def verify(tag: str) -> str:
             f"tag version {expected} does not match source {source_version}"
         )
 
-    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    if f"## [{expected}]" not in changelog:
-        raise ValueError(f"CHANGELOG.md does not contain version {expected}")
-    return expected
+    return expected, release_notes(expected)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("tag")
+    parser.add_argument("--notes-file", type=pathlib.Path)
     args = parser.parse_args(argv)
     try:
-        version = verify(args.tag)
+        version, notes = verify(args.tag)
+        if args.notes_file is not None:
+            args.notes_file.parent.mkdir(parents=True, exist_ok=True)
+            args.notes_file.write_text(notes, encoding="utf-8")
     except (OSError, ValueError, KeyError) as error:
         print(str(error), file=sys.stderr)
         return 1
     print(f"release_version={version}")
+    if args.notes_file is not None:
+        print(f"release_notes={args.notes_file}")
     return 0
 
 

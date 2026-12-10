@@ -10,7 +10,7 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 当前状态
 
-`0.4.0` 已实现：
+`0.5.0` 已实现：
 
 - metadata-only `inventory` 和 `which`
 - 敏感操作所需的本地人工认证
@@ -26,12 +26,13 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
   OpenRouter 自动轮换和带说明的交接码
 
-`0.4.0` 增加了固定页面地址、页面内填写 OpenRouter 管理 Key、跨 Provider 的
-命名 Key 组、按需生成的 Agent 授权交接码，以及 Key 名称/备注/环境变量编辑。
-授权交接码用来兑换 Agent 用户自己的授权码，不是直接交接某把 API Key。
-OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
+`0.5.0` 增加了受本机人工认证保护的命令行 Key 导入，以及 tag 触发的自动
+GitHub/PyPI 发布。它保留 `0.4.0` 的固定页面地址、页面内填写 OpenRouter
+管理 Key、跨 Provider 命名 Key 组、按需 Agent 授权交接码，以及 Key
+名称/备注/环境变量编辑。授权交接码用来兑换 Agent 用户自己的授权码，不是
+直接交接某把 API Key。OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 
-`0.4.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
+`0.5.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
 已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
 
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
@@ -41,7 +42,7 @@ OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
 本机操作页面可以用一条命令打开：
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
+uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 ```
 
 固定本地地址是 `http://127.0.0.1:8766/`。页面只监听 `127.0.0.1`，敏感操作
@@ -54,19 +55,18 @@ uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
 
-当前 `main` 还提供只写的命令行导入入口。命令会先要求 Touch ID 或 Mac
+`0.5.0` 还提供只写的命令行导入入口。命令会先要求 Touch ID 或 Mac
 密码确认，再从隐藏输入或 stdin 读取 Key：
 
 ```bash
-uvx --from "$HOME/keyrotator" keyrotator keys import \
+uvx --from 'keyrotator==0.5.0' keyrotator keys import \
   --provider openrouter \
   --name openrouter-production \
   --key-stdin \
   --env-var OPENROUTER_API_KEY
 ```
 
-Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。这个入口还没有进入
-PyPI `0.4.0`，发布到 PyPI 后应改用固定版本命令。
+Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。
 
 ## 安装与运行
 
@@ -83,20 +83,20 @@ uvx --from . keyrotator --help
 发布后固定版本：
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator --version
+uvx --from 'keyrotator==0.5.0' keyrotator --version
 ```
 
 也可以使用已审阅的 GitHub source release：
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.4.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.5.0' \
   keyrotator --version
 ```
 
 高频使用：
 
 ```bash
-uv tool install 'keyrotator==0.4.0'
+uv tool install 'keyrotator==0.5.0'
 keyrotator --version
 ```
 
@@ -121,7 +121,7 @@ uvx --from /path/to/makucut-keys \
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.4.0' \
+  --with 'keyrotator==0.5.0' \
   makucut-keys doctor --json
 ```
 
@@ -253,7 +253,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前基线为 190 tests。剩余工作和顺序见
+当前基线为 201 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

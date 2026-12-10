@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE_DIR="$(mktemp -d)"
 DOCTOR_HOME=""
+python_bin="${PYTHON_BIN:-}"
 cleanup() {
   rm -rf "$CACHE_DIR"
   if [[ -n "$DOCTOR_HOME" ]]; then
@@ -12,10 +13,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [[ -z "$python_bin" ]]; then
+  for candidate in python3.13 python3.12 python3.11 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 &&
+      "$candidate" -c 'import tomllib' >/dev/null 2>&1; then
+      python_bin="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$python_bin" ]]; then
+  printf 'Python 3.11 or newer is required\n' >&2
+  exit 1
+fi
+
 export UV_CACHE_DIR="$CACHE_DIR"
 
 expected_version="$(
-  python3 - "$ROOT/pyproject.toml" <<'PY'
+  "$python_bin" - "$ROOT/pyproject.toml" <<'PY'
 import sys
 import tomllib
 
@@ -41,7 +56,7 @@ if [[ -f "$makucut_root/pyproject.toml" ]]; then
   HOME="$DOCTOR_HOME" \
     uvx --from "$makucut_root" --with "$ROOT" \
     makucut-keys doctor --json >"$DOCTOR_HOME/doctor.json"
-  python3 - "$DOCTOR_HOME/doctor.json" <<'PY'
+  "$python_bin" - "$DOCTOR_HOME/doctor.json" <<'PY'
 import json
 import sys
 
@@ -58,5 +73,5 @@ if not check or check.get("status") != "ok":
 print("combined_keyrotator_cli=ok")
 PY
 else
-  printf 'combined_check=skipped (MAKUCUT_KEYS_ROOT not found)\n'
+  printf 'optional_combined_check=skipped (MAKUCUT_KEYS_ROOT not found)\n'
 fi

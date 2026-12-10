@@ -20,6 +20,8 @@ class UvxDistributionTests(unittest.TestCase):
         self.assertIn("MAKUCUT_KEYS_ROOT", text)
         self.assertIn("keyrotator-cli", text)
         self.assertIn("tomllib", text)
+        self.assertIn("PYTHON_BIN", text)
+        self.assertIn("python3.11", text)
         self.assertNotIn("keyrotator 0.2.1", text)
         self.assertNotIn("curl", text)
         self.assertNotIn("api_key", text.lower())

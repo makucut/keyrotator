@@ -4,15 +4,15 @@ Last updated: 2026-12-10
 
 ## Current Baseline
 
-- Released version: `0.4.0`
+- Released version: `0.5.0`
 - Branch: `main`
 - Product direction: generic, local-first key lifecycle and no-secret access
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Current `main` test baseline: 200 tests
-- Release state: GitHub/PyPI `0.4.0` publication is complete
-- Source verification: `origin/main` and tag `v0.4.0` identify the reviewed
+- Current `main` test baseline: 201 tests
+- Release state: GitHub/PyPI `0.5.0` publication is complete
+- Source verification: `origin/main` and tag `v0.5.0` identify the reviewed
   release source
 
 ## Workstreams
@@ -25,11 +25,12 @@ Last updated: 2026-12-10
 | K3 Cross-project tests | Complete | Isolated wheel tests cover profile, raw shapes, rotation, protected inputs, and stable errors |
 | K4 Legacy shim | Complete | Source shim was removed in `cdcfd02`; `v0.2.1` was published with release/rollback evidence retained |
 | K5 Provider rotation | Live-verified candidate | OpenRouter create/verify/store/activate/delete passed a zero-cost real-account check; key-specific guardrails, post-cleanup rollback, and more Providers remain pending |
-| K6 Recovery and release | Partial | The `0.4.0` release includes management-key setup, grouped Agent authorization, on-demand authorization handoff, and key metadata editing; current `main` adds authenticated CLI key import and tag-triggered verified PyPI publishing. Unattended scheduling, recovery, sync, and provenance remain pending |
+| K6 Recovery and release | Partial | The `0.5.0` release adds authenticated CLI key import plus verified tag-triggered GitHub/PyPI publishing while retaining the `0.4.0` operator authorization work. Unattended scheduling, recovery, sync, and provenance remain pending |
 
 ## Next Sequence
 
-1. Keep PyPI and GitHub release pins aligned for future versions.
+1. Keep PyPI and GitHub release pins aligned for future versions; `v0.5.0`
+   owns the current install and rollback baseline.
 2. Add key-specific guardrail migration and post-cleanup rollback.
 3. Design additional Provider adapters behind fake transports.
 4. Decide whether due-key processing should run as an explicit unattended

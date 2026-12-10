@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -31,8 +32,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("needs: verify", workflow)
         self.assertIn("environment: mac", workflow)
         self.assertIn("id-token: write", workflow)
+        self.assertIn("contents: write", workflow)
         self.assertIn("uses: pypa/gh-action-pypi-publish@release/v1", workflow)
         self.assertIn("packages-dir: dist/", workflow)
+        self.assertIn("skip-existing: true", workflow)
+        self.assertIn("Create or update GitHub Release", workflow)
+        self.assertIn("gh release create", workflow)
+        self.assertIn("gh release upload", workflow)
 
     def test_release_version_matches_current_package(self) -> None:
         with (ROOT / "pyproject.toml").open("rb") as handle:
@@ -48,6 +54,31 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout.strip(), f"release_version={version}")
+
+    def test_release_notes_are_extracted_from_changelog(self) -> None:
+        with (ROOT / "pyproject.toml").open("rb") as handle:
+            version = tomllib.load(handle)["project"]["version"]
+        with tempfile.TemporaryDirectory() as directory:
+            notes = Path(directory) / "release-notes.md"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(VERIFY),
+                    f"v{version}",
+                    "--notes-file",
+                    str(notes),
+                ],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            self.assertIn("release_notes=", result.stdout)
+            text = notes.read_text(encoding="utf-8")
+            self.assertIn("### ", text)
+            self.assertNotIn(f"## [{version}]", text)
 
     def test_invalid_tag_fails_without_running_build(self) -> None:
         result = subprocess.run(

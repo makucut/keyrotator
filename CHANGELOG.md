@@ -4,12 +4,13 @@ All notable changes to keyrotator are recorded here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
 versioning as defined below.
 
-The reviewed `v0.4.0` release is published on GitHub and PyPI. Entries
+The reviewed `v0.5.0` release is the current release target for GitHub and
+PyPI. Entries
 describe tagged source baselines and released artifacts.
 
-The reviewed `v0.4.0` source release is published at
-[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.4.0)
-and [PyPI](https://pypi.org/project/keyrotator/0.4.0/).
+The reviewed `v0.5.0` source release is published at
+[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.5.0)
+and [PyPI](https://pypi.org/project/keyrotator/0.5.0/).
 
 ## Versioning Policy
 
@@ -42,7 +43,7 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-10
 
 ### Added
 
@@ -50,13 +51,36 @@ Before a release:
   protected stdin. The command performs local human authentication, validates
   OpenRouter credentials through the existing operator flow, stores the value
   in Keychain, and returns metadata only.
+- Version tags now create both the verified PyPI release and a GitHub Release
+  containing the wheel and sdist.
 
 ### Changed
 
 - Pushing an authorized `vMAJOR.MINOR.PATCH` tag now runs the release workflow.
   It verifies that the tag is on `main`, matches the package, source, and
   changelog versions, passes the full suite and wheel smoke checks, and then
-  publishes with GitHub OIDC. Ordinary `main` pushes continue to run CI only.
+  publishes to PyPI and GitHub with GitHub OIDC. Ordinary `main` pushes continue
+  to run CI only.
+
+### Security
+
+- Key import rejects argv attempts with a generic error that never echoes the
+  submitted value. Interactive input uses hidden terminal entry, and piped
+  input uses stdin.
+
+### Verification
+
+- keyrotator: `201/201` tests passed with `ResourceWarning` treated as an
+  error.
+- Release workflow tests verify the tag trigger, `main` ancestry gate, version
+  matching, changelog release-note extraction, PyPI upload, and GitHub Release
+  update path.
+- The complete workflow builds wheel and sdist artifacts, installs the wheel,
+  and checks `keys import`, contract discovery, and operator health before
+  upload.
+- Local preflight built `keyrotator-0.5.0` wheel and sdist, verified the
+  installed wheel reports `keyrotator 0.5.0`, and passed
+  `scripts/verify_uvx.sh`.
 
 ## [0.4.0] - 2026-12-10
 

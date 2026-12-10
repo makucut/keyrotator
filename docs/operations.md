@@ -33,13 +33,13 @@ uvx --from . keyrotator --help
 For a pinned release, use the exact package version:
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator --version
+uvx --from 'keyrotator==0.5.0' keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.4.0'
+uv tool install 'keyrotator==0.5.0'
 keyrotator --version
 ```
 
@@ -90,7 +90,7 @@ environment input. Never place a token in normal argv or task records.
 
 ## Key Import
 
-Current `main` provides authenticated write-only key intake:
+Version `0.5.0` provides authenticated write-only key intake:
 
 ```bash
 keyrotator keys import \

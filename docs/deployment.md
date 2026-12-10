@@ -1,6 +1,6 @@
 # Deployment And Launch
 
-The latest published version is `0.4.0`, including the local operator page and
+The latest published version is `0.5.0`, including the local operator page and
 OpenRouter rotation.
 
 ## Runtime Requirements
@@ -31,13 +31,13 @@ scripts/verify_uvx.sh
 From a published package, pin the version:
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator --version
+uvx --from 'keyrotator==0.5.0' keyrotator --version
 ```
 
 Use the reviewed GitHub source release when a tag-pinned source is preferred:
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.4.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.5.0' \
   keyrotator --version
 ```
 
@@ -57,7 +57,7 @@ human authentication, or local state-directory permissions.
 Use `uv tool install` for frequent local use:
 
 ```bash
-uv tool install 'keyrotator==0.4.0'
+uv tool install 'keyrotator==0.5.0'
 keyrotator --version
 ```
 
@@ -78,7 +78,7 @@ After release:
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.4.0' \
+  --with 'keyrotator==0.5.0' \
   makucut-keys doctor --json
 ```
 
@@ -133,8 +133,9 @@ The publish workflow then:
 2. Verifies that the tag, `pyproject.toml`, source version, and changelog agree.
 3. Runs the full test suite and builds wheel/sdist artifacts.
 4. Installs the wheel and runs CLI and operator smoke checks.
-5. Publishes the verified artifacts with GitHub OIDC and the `mac`
+5. Publishes the verified artifacts to PyPI with GitHub OIDC and the `mac`
    environment.
+6. Creates the GitHub Release and uploads the same wheel and sdist.
 
 Publishing still requires explicit human authorization to create and push the
 release tag. Never move or reuse a published tag.

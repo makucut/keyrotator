@@ -17,7 +17,7 @@ to the independent `makucut-keys` package.
 
 ## Current Status
 
-Version `0.4.0` implements:
+Version `0.5.0` implements:
 
 - metadata-only `inventory` and `which`
 - local human authentication for privileged operations
@@ -33,15 +33,14 @@ Version `0.4.0` implements:
 - a Chinese loopback-only operator page for key intake, due dates, standby
   values, OpenRouter rotation, and described handoff codes
 
-Version `0.4.0` adds the stable operator address, a write-only OpenRouter
-management-key form, and named cross-Provider key groups granted to Agent
-users. Authorization handoff codes are generated on demand, exchanged for the
-Agent's own credential, and rotate an existing credential when redeemed. The
-page can also edit key names, labels, and local environment bindings.
+Version `0.5.0` adds authenticated CLI key import and tag-triggered release
+automation. It retains the `0.4.0` operator capabilities: a stable local
+address, write-only OpenRouter management-key setup, named cross-Provider key
+groups, on-demand Agent authorization handoff, and key metadata editing.
 OpenRouter rotation remains an explicit on-demand action; there is no
 background scheduler.
 
-`0.4.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
+`0.5.0` is published on GitHub and PyPI. OpenRouter is the first real Provider
 adapter and has passed a zero-cost live rotation check. Additional Providers
 remain separate.
 
@@ -63,20 +62,20 @@ uvx --from . keyrotator --help
 From a released package, pin the exact version:
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator --version
+uvx --from 'keyrotator==0.5.0' keyrotator --version
 ```
 
 The reviewed GitHub source release is also available:
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.4.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.5.0' \
   keyrotator --version
 ```
 
 For frequent use:
 
 ```bash
-uv tool install 'keyrotator==0.4.0'
+uv tool install 'keyrotator==0.5.0'
 keyrotator --version
 ```
 
@@ -91,7 +90,7 @@ Local development can also use:
 The human-facing page opens with one command:
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
+uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 ```
 
 The stable local address is `http://127.0.0.1:8766/`. After Touch ID or Mac
@@ -104,19 +103,19 @@ management key through environment injection. See the
 OpenRouter rotation, standby activation, due-date handling, and described
 handoff codes.
 
-Current `main` also provides a write-only CLI import path. It performs local
-human authentication before reading the key value from hidden input or stdin:
+Version `0.5.0` provides a write-only CLI import path. It performs local human
+authentication before reading the key value from hidden input or stdin:
 
 ```bash
-uvx --from . keyrotator keys import \
+uvx --from 'keyrotator==0.5.0' keyrotator keys import \
   --provider openrouter \
   --name openrouter-production \
   --key-stdin \
   --env-var OPENROUTER_API_KEY
 ```
 
-This command is not part of the published `0.4.0` artifact. The key value is
-never accepted as an argv option and the command returns metadata only.
+The key value is never accepted as an argv option and the command returns
+metadata only.
 
 Build local artifacts:
 
@@ -139,7 +138,7 @@ After both packages are released, pin both versions:
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.4.0' \
+  --with 'keyrotator==0.5.0' \
   makucut-keys doctor --json
 ```
 
@@ -291,7 +290,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current baseline is 190 tests. See
+The current baseline is 201 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

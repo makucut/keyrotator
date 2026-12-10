@@ -4,15 +4,15 @@ Last updated: 2026-12-10
 
 ## Baseline
 
-- Released version: `0.4.0`
+- Released version: `0.5.0`
 - Branch: `main`
-- Current `main` test baseline: 200 tests
+- Current `main` test baseline: 201 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
-- Public package publication: published to PyPI `0.4.0`
+- Public package publication: published to PyPI `0.5.0`
 - Remote handoff state: synchronized with `origin/main`
-- Reviewed source release: GitHub tag/release `v0.4.0`
-- PyPI release: `keyrotator==0.4.0`
+- Reviewed source release: GitHub tag/release `v0.5.0`
+- PyPI release: `keyrotator==0.5.0`
 
 ## Implemented
 
@@ -32,8 +32,8 @@ Last updated: 2026-12-10
   fixed-Agent group authorization, short-lived receive-code enrollment, and
   key metadata editing and on-demand Agent authorization handoff from the
   operator page.
-- Current `main` adds authenticated `keys import` with protected stdin and
-  tag-triggered PyPI publication after release verification.
+- Version `0.5.0` adds authenticated `keys import` with protected stdin and
+  verified tag-triggered GitHub/PyPI publication.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
 - Generic project documentation, Skill sources, and package resources.
@@ -49,7 +49,7 @@ Last updated: 2026-12-10
 - Rotation is explicit and on-demand; due dates do not trigger Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- PyPI and GitHub release pins are aligned on `0.4.0`.
+- PyPI and GitHub release pins are aligned on `0.5.0`.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries

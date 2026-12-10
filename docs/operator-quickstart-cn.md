@@ -1,6 +1,6 @@
 # Keyrotator 本机页面快速指南
 
-这份指南对应 `0.4.0` 中的
+这份指南对应 `0.5.0` 中的
 `keyrotator operator serve`。旧的 Makucut 控制台不在当前 `main`，不要从历史
 提交恢复整套旧后台。
 
@@ -15,7 +15,7 @@
 在 macOS 本机运行：
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator operator serve --open
+uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 ```
 
 没有使用 `--open` 时，手动访问终端打印的地址，默认是：
@@ -27,7 +27,7 @@ http://127.0.0.1:8766
 如果端口被占用，让系统自动选择端口：
 
 ```bash
-uvx --from 'keyrotator==0.4.0' keyrotator operator serve --port 0 --open
+uvx --from 'keyrotator==0.5.0' keyrotator operator serve --port 0 --open
 ```
 
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，
@@ -119,10 +119,10 @@ OpenRouter Key 会先通过一次免费的“查询当前 Key”请求验证。�
 读取或替换 Key 值。改名后旧名称不再作为选择器；组授权和交接码仍绑定同一个
 Key ID，所以不会因此丢失授权。
 
-当前 `main` 也提供命令行导入，适合不想打开页面的场景：
+`0.5.0` 也提供命令行导入，适合不想打开页面的场景：
 
 ```bash
-uvx --from "$HOME/keyrotator" keyrotator keys import \
+uvx --from 'keyrotator==0.5.0' keyrotator keys import \
   --provider openrouter \
   --name openrouter-production \
   --key-stdin \
@@ -131,8 +131,7 @@ uvx --from "$HOME/keyrotator" keyrotator keys import \
 
 命令会先要求 Touch ID 或 Mac 密码确认，然后从隐藏输入读取 Key。也可以把
 Key 通过管道送入同一个 stdin，但不能把 Key 放进命令参数。成功后只显示 Key
-名称、Key ID、Provider 和下次轮换日期，不显示 Key 值。这个命令目前位于
-`main`，尚未进入已发布的 PyPI `0.4.0`；正式发布后应改为固定版本调用。
+名称、Key ID、Provider 和下次轮换日期，不显示 Key 值。
 
 添加完成后，页面会出现：
 
@@ -233,4 +232,5 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
 - 页面不会在关闭后自动运行到期轮换。
 - 恢复、可信机器同步和无人值守调度仍是后续工作。
-- 页面内管理 Key 设置、Key 组、Agent 授权交接码和 Key 元数据编辑已在 `0.4.0` 提供。
+- 页面内管理 Key 设置、Key 组、Agent 授权交接码和 Key 元数据编辑从
+  `0.4.0` 开始提供。
