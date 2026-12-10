@@ -64,7 +64,7 @@ Generic local key access and audit commands:
   contract    discover additive contract profiles
   get         return one authorized key value to an approved consumer
   inventory   list keys authorized for the caller
-  keys        import one key through protected stdin
+  keys        import or delete local key records
   migrate     inspect and initialize the keyrotator database
   operator    open the loopback-only human key management page
   rotate      create and apply provider-agnostic rotation plans

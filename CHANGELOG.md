@@ -61,6 +61,12 @@ Before a release:
   operator-page “检查到期项” action.
 - Deterministic due-window idempotency, automatic next-due advancement, manual
   reminders, and fallback to manual mode when an adapter or rotation fails.
+- Authenticated key deletion through the operator page and `keys delete`.
+  Local deletion removes state and known Keychain versions without calling a
+  Provider revoke or delete endpoint.
+- Optional environment-variable bindings may repeat across Keys. The canonical
+  key name remains the unique identifier; one `exec` request rejects conflicts
+  only when multiple selected Keys would inject the same variable name.
 
 ### Security
 
@@ -71,7 +77,7 @@ Before a release:
 
 ### Verification
 
-- keyrotator: `216/216` tests passed with `ResourceWarning` treated as an
+- keyrotator: `222/222` tests passed with `ResourceWarning` treated as an
   error.
 - New tests cover adapter creation and removal, invalid management credentials,
   duplicate names, mismatched Providers, add/edit binding, detach to manual

@@ -78,6 +78,17 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys import \
 Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。CLI 导入默认创建
 手动模式 Key，之后可在页面编辑时选择适配器、验证并启用自动轮换。
 
+当前 main 还提供本机删除命令：
+
+```bash
+keyrotator keys delete \
+  --key openrouter-production \
+  --confirm-delete
+```
+
+删除只移除本机记录、轮换状态、绑定、交接码和已知 Keychain 版本；不会撤销或
+删除 Provider 平台上的远端 Key。
+
 ## 安装与运行
 
 仓库不再使用 bootstrap 脚本。临时执行使用 `uvx`，高频使用使用
@@ -238,6 +249,8 @@ Keychain、提交新 active version，最后删除旧 Provider Key。详见
   Key、Agent credential、handoff code、session token 或私钥。
 - 适配器管理凭据只通过本机页面或文档化的受保护输入提供，禁止拼进命令行
   或写入文件。
+- 环境变量绑定只是 `exec` 使用的可选投影。不同 Key 可以保存同名变量；一次
+  `exec` 请求不能把两个不同值注入同一个变量名。
 - 日常开发和测试不读取 `.env.*`、Keychain value、Provider 控制台或生产
   凭据存储。
 - 测试只使用 synthetic fixture 和 fake transport。
@@ -263,7 +276,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前 main 基线为 216 tests。剩余工作和顺序见
+当前 main 基线为 222 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

@@ -38,6 +38,7 @@ from keyrotator.operator.management import (
 )
 from keyrotator.operator.service import (
     LocalOperatorService,
+    OperatorInputInvalidError,
     OperatorKeyConflictError,
     OpenRouterManagementKeyInvalidError,
     RotationAdapterConflictError,
@@ -434,6 +435,105 @@ class OperatorServiceTests(unittest.TestCase):
         self.assertFalse(item["rotation_ready"])
         self.assertEqual(item["rotation_reason"], "adapter-not-bound")
         self.assertNotIn(secret, json.dumps(summary))
+
+    def test_duplicate_environment_bindings_are_allowed(self) -> None:
+        first = self.add_openrouter_key()
+        second = self.service.add_key(
+            self.token,
+            key_name="openrouter-secondary",
+            provider_id="openrouter",
+            secret_value="sk-or-v1-" + "e" * 32,
+            env_var="OPENROUTER_API_KEY",
+            due_in_days=30,
+        )
+        summary = self.service.summary(self.token)
+        bindings = {
+            key["key_id"]: [
+                binding["env_var"] for binding in key["bindings"]
+            ]
+            for key in summary["keys"]
+        }
+        self.assertEqual(
+            bindings[first["key"]["key_id"]],
+            ["OPENROUTER_API_KEY"],
+        )
+        self.assertEqual(
+            bindings[second["key"]["key_id"]],
+            ["OPENROUTER_API_KEY"],
+        )
+        self.assertNotIn("sk-or-v1-" + "e" * 32, json.dumps(summary))
+
+    def test_delete_key_removes_local_state_without_provider_effect(self) -> None:
+        added = self.add_openrouter_key()
+        key_id = added["key"]["key_id"]
+        self.service.stage_standby_key(
+            self.token,
+            selector=key_id,
+            secret_value="sk-or-v1-" + "f" * 32,
+            note="standby",
+        )
+        issued = self.service.issue_handoff_code(
+            self.token,
+            selector=key_id,
+            description="delete fixture",
+            ttl="30m",
+        )
+        self.assertTrue(issued["code"].startswith("krh1."))
+
+        result = self.service.delete_key(
+            self.token,
+            selector=key_id,
+            confirm=True,
+        )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["secret_versions_deleted"], 2)
+        self.assertEqual(result["provider_side_effect"], "none")
+        self.assertEqual(result["secret_cleanup_state"], "deleted")
+        summary = self.service.summary(self.token)
+        self.assertEqual(summary["counts"]["total"], 0)
+        self.assertEqual(self.secrets.values, {})
+        self.assertEqual(
+            summary["rotation_adapters"][0]["bound_key_count"], 0
+        )
+        with database_connection(
+            self.database,
+            read_only=True,
+        ) as connection:
+            key_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM keys"
+            ).fetchone()["count"]
+            handoff_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM handoff_codes"
+            ).fetchone()["count"]
+            binding_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM key_rotation_bindings"
+            ).fetchone()["count"]
+            audit = connection.execute(
+                """
+                SELECT metadata_json
+                FROM audit_events
+                WHERE action = 'key.delete'
+                ORDER BY rowid DESC
+                LIMIT 1
+                """
+            ).fetchone()
+        self.assertEqual(key_count, 0)
+        self.assertEqual(handoff_count, 0)
+        self.assertEqual(binding_count, 0)
+        self.assertEqual(
+            json.loads(audit["metadata_json"])["provider_side_effect"],
+            "none",
+        )
+
+    def test_delete_requires_confirmation_and_available_key(self) -> None:
+        with self.assertRaises(OperatorInputInvalidError):
+            self.service.delete_key(
+                self.token,
+                selector="openrouter-production",
+                confirm=False,
+            )
+        self.assertEqual(self.secrets.values, {})
 
     def test_edit_binds_existing_key_and_detaches_to_manual(self) -> None:
         added = self.service.add_key(
@@ -1398,6 +1498,45 @@ class OperatorHTTPTests(unittest.TestCase):
         self.assertEqual(len(result["rotated"]), 1)
         self.assertNotIn(management_secret, body)
         self.assertNotIn(key_secret, body)
+
+    def test_key_delete_through_page_api(self) -> None:
+        cookie = self.login_cookie()
+        secret = "sk-or-v1-" + "b" * 32
+        status, _headers, body = self.request(
+            "POST",
+            "/api/keys",
+            body={
+                "key_name": "delete-through-http",
+                "provider_id": "openrouter",
+                "secret_value": secret,
+                "due_in_days": 30,
+            },
+            cookie=cookie,
+        )
+        self.assertEqual(status, 201)
+        key_id = json.loads(body)["key"]["key_id"]
+
+        status, _headers, body = self.request(
+            "POST",
+            "/api/keys/delete",
+            body={"selector": key_id, "confirm": True},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, body)
+        self.assertEqual(
+            json.loads(body)["provider_side_effect"],
+            "none",
+        )
+
+        status, _headers, body = self.request(
+            "GET",
+            "/api/summary",
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, body)
+        self.assertEqual(json.loads(body)["counts"]["total"], 0)
 
     def test_agent_registration_group_authorization_and_revocation(
         self,

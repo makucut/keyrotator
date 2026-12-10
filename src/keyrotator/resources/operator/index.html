@@ -2198,6 +2198,10 @@
                     data-edit-key="${escapeHtml(item.key_id)}">
                     编辑
                   </button>
+                  <button class="button ghost" type="button"
+                    data-delete-key="${escapeHtml(item.key_id)}">
+                    删除本机记录
+                  </button>
                 </div>
               </td>
             </tr>
@@ -2306,6 +2310,16 @@
               candidate => candidate.key_id === button.dataset.editKey
             );
             if (item) openKeyEditDialog(item);
+          });
+        });
+      elements.keyRows
+        .querySelectorAll("button[data-delete-key]")
+        .forEach(button => {
+          button.addEventListener("click", () => {
+            const item = state.summary.keys.find(
+              candidate => candidate.key_id === button.dataset.deleteKey
+            );
+            if (item) deleteKey(item);
           });
         });
       elements.handoffRows
@@ -2441,6 +2455,31 @@
         state.busy = false;
         elements.runDueButton.disabled = false;
         elements.runDueButton.textContent = "预览到期项";
+      }
+    }
+
+    async function deleteKey(item) {
+      if (state.busy) return;
+      if (!window.confirm(
+        `删除本机 Key“${item.key_name}”及其 Keychain 历史版本？` +
+        "这不会撤销 Provider 平台上的远端 Key。"
+      )) return;
+      state.busy = true;
+      try {
+        const result = await api("/api/keys/delete", {
+          method: "POST",
+          body: {
+            selector: item.key_id,
+            confirm: true
+          }
+        });
+        showToast(`本机记录 ${result.key.key_name} 已删除`);
+        await loadSummary();
+      } catch (error) {
+        showToast(error.message, true);
+        if (error.status === 401) showUnauthenticated();
+      } finally {
+        state.busy = false;
       }
     }
 

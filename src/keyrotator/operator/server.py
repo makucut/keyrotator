@@ -400,6 +400,9 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/keys/update":
             self._update_key(service, token, payload)
             return
+        if path == "/api/keys/delete":
+            self._delete_key(service, token, payload)
+            return
         if path == "/api/rotation/plan":
             self._plan(service, token, payload)
             return
@@ -573,6 +576,30 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
             )
             return
         self._send_json(result, status=HTTPStatus.CREATED)
+
+    def _delete_key(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.delete_key(
+                    token,
+                    selector=payload.get("selector"),
+                    confirm=payload.get("confirm") is True,
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("key deletion failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
 
     def _create_adapter(
         self,

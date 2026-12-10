@@ -112,7 +112,8 @@ Key。若只是要把一把 Key 临时交给别的任务，仍然使用 Key 行�
 - `轮换适配器`：要自动轮换时选择匹配的 OpenRouter 适配器；留空表示手动模式。
 - `Key 名称`：例如 `openrouter-production`。以后页面和命令都可用它选择 Key。
 - `Key 内容`：粘贴从 Provider 平台取得的完整 Key。
-- `环境变量名`：可选，例如 `OPENROUTER_API_KEY`。
+- `环境变量名`：可选的 `exec` 投影，例如 `OPENROUTER_API_KEY`。不同 Key
+  可以使用同一个变量名；只有同一次 `exec` 选择多个 Key 时才不能冲突。
 - `多少天后到期`：页面下一次建议轮换的日期，默认 30 天。
 
 点击“保存到本机”。
@@ -143,6 +144,29 @@ Key 通过管道送入同一个 stdin，但不能把 Key 放进命令参数。�
 CLI 导入默认生成手动模式 Key。需要自动轮换时，在页面“编辑”中选择适配器并
 保存，keyrotator 会重新验证当前 Key 后建立绑定。
 
+## 5. 删除本机 Key
+
+Key 行上的“删除本机记录”会先要求确认。它会删除：
+
+- 本机 Key 记录和版本状态
+- 自动轮换绑定
+- 该 Key 的授权组和 scope 关系
+- 该 Key 的交接码记录
+- 已知的 Keychain 历史版本
+
+它不会撤销或删除 Provider 平台上的远端 Key。如果还需要清理远端，请先记录
+Provider 资源位置，或到对应平台手动操作。
+
+命令行入口：
+
+```bash
+uvx --from 'keyrotator==0.5.0' keyrotator keys delete \
+  --key openrouter-production \
+  --confirm-delete
+```
+
+命令同样先要求本机人工认证，并且不会把远端 Key 当作删除对象。
+
 添加完成后，页面会出现：
 
 - Key 是否可用
@@ -152,7 +176,7 @@ CLI 导入默认生成手动模式 Key。需要自动轮换时，在页面“编
 - 是否已绑定轮换适配器以及是否可以自动轮换
 - 是否已经保存备用 Key
 
-## 5. 自动轮换 OpenRouter Key
+## 6. 自动轮换 OpenRouter Key
 
 确认 Key 行显示“可以自动轮换”后：
 
@@ -188,7 +212,7 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve \
 切回 `manual`，页面显示失败原因并继续提醒。手动模式 Key 到期后只提醒，
 不会创建、禁用、撤销或删除 Provider Key。
 
-## 6. 保存和使用备用 Key
+## 7. 保存和使用备用 Key
 
 其他 Provider 暂时不能由 keyrotator 自动创建和删除 Key，可以走备用流程：
 
@@ -213,7 +237,7 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve \
 预览后点击“执行到期轮换”，才会处理到期自动绑定。OpenRouter 可以自动创建、
 验证、切换和删除普通 Key；其他 Provider 只能保存和切换备用值。
 
-## 7. 申请带说明的交接码
+## 8. 申请带说明的交接码
 
 把某个 Key 临时交给受委托 Agent 时，不要发送 Key 明文。点击该 Key 下方的
 “申请交接码”，填写：
@@ -248,7 +272,7 @@ unset KEYROTATOR_HANDOFF_CODE
 页面里可以随时撤销仍有效的交接码。说明只写用途，不要把 Key 值或交接码本身
 写进说明。
 
-## 8. 关闭页面
+## 9. 关闭页面
 
 在运行页面的终端按 `Ctrl+C`。已经创建的适配器和 Keychain 凭据会保留。
 要彻底移除适配器，先在 Key 编辑页解除绑定，再在适配器列表点击“删除适配器”。

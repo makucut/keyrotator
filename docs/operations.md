@@ -117,6 +117,17 @@ from hidden terminal input or protected stdin. It reuses the operator page's
 validation, Keychain write, conflict rollback, and audit path. The key value is
 never accepted in argv and is never returned in command output.
 
+Delete a local record only after explicit confirmation:
+
+```bash
+keyrotator keys delete \
+  --key <selector> \
+  --confirm-delete
+```
+
+The command requires local human authentication, removes the local record and
+known Keychain versions, and never calls a Provider revoke or delete endpoint.
+
 ## Agent Access
 
 The normal operator sequence:

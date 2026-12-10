@@ -10,7 +10,7 @@ Last updated: 2026-12-10
 - Independent consumer: `/Users/jacobcy/makucut-keys`
 - Contract v1: frozen
 - Additive profile: `generic-integration.v1`, revision `2`
-- Current `main` test baseline: 216 tests
+- Current `main` test baseline: 222 tests
 - Release state: GitHub/PyPI `0.5.0` publication is complete
 - Source verification: `origin/main` and tag `v0.5.0` identify the reviewed
   release source

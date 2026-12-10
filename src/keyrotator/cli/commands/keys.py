@@ -162,6 +162,15 @@ class KeyImportServiceProtocol(Protocol):
     ) -> dict[str, object]:
         ...
 
+    def delete_key(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        confirm: object,
+    ) -> dict[str, object]:
+        ...
+
 
 KeyImportServiceFactory = Callable[
     [Path | None, Path | None],
@@ -252,6 +261,23 @@ def _build_import_parser(prog: str) -> argparse.ArgumentParser:
     import_parser.add_argument("--db", type=Path)
     import_parser.add_argument("--session-db", type=Path)
     import_parser.add_argument("--json", action="store_true")
+    delete_parser = subparsers.add_parser(
+        "delete",
+        help="delete one local key record and its Keychain versions",
+    )
+    delete_parser.add_argument(
+        "--key",
+        required=True,
+        help="canonical key name, key id, or metadata alias",
+    )
+    delete_parser.add_argument(
+        "--confirm-delete",
+        action="store_true",
+        help="confirm local deletion; Provider keys are not revoked",
+    )
+    delete_parser.add_argument("--db", type=Path)
+    delete_parser.add_argument("--session-db", type=Path)
+    delete_parser.add_argument("--json", action="store_true")
     return parser
 
 
@@ -284,22 +310,32 @@ def run_key_management_command(
 
     try:
         service = factory(args.db, args.session_db)
-        token, _session = service.login(
-            reason="Authenticate to import one key into keyrotator"
-        )
-        secret_value = _read_key_value(
-            active_stdin,
-            stderr=active_stderr,
-        )
-        result = service.add_key(
-            token,
-            key_name=args.name,
-            provider_id=args.provider,
-            secret_value=secret_value,
-            env_var=args.env_var,
-            due_in_days=args.due_in_days,
-            source="cli-import",
-        )
+        if args.keys_command == "delete":
+            token, _session = service.login(
+                reason="Authenticate to delete one key from keyrotator"
+            )
+            result = service.delete_key(
+                token,
+                selector=args.key,
+                confirm=args.confirm_delete,
+            )
+        else:
+            token, _session = service.login(
+                reason="Authenticate to import one key into keyrotator"
+            )
+            secret_value = _read_key_value(
+                active_stdin,
+                stderr=active_stderr,
+            )
+            result = service.add_key(
+                token,
+                key_name=args.name,
+                provider_id=args.provider,
+                secret_value=secret_value,
+                env_var=args.env_var,
+                due_in_days=args.due_in_days,
+                source="cli-import",
+            )
     except (
         KeyrotatorError,
         OSError,
@@ -309,8 +345,16 @@ def run_key_management_command(
     ) as error:
         payload = _error_payload(
             error,
-            fallback="KEY_IMPORT_FAILED",
-            fallback_message="the key import failed",
+            fallback=(
+                "KEY_COMMAND_FAILED"
+                if args.keys_command == "delete"
+                else "KEY_IMPORT_FAILED"
+            ),
+            fallback_message=(
+                "the key deletion failed"
+                if args.keys_command == "delete"
+                else "the key import failed"
+            ),
         )
         if args.json:
             _emit_json(payload, stream=active_stdout)
@@ -334,6 +378,19 @@ def run_key_management_command(
         raise RuntimeError("key import produced no result")
     if args.json:
         _emit_json(result, stream=active_stdout)
+        return 0
+
+    if args.keys_command == "delete":
+        key = result["key"]
+        if not isinstance(key, dict):
+            raise RuntimeError("key deletion returned an invalid result")
+        print(
+            f"deleted {key['key_name']} key_id={key['key_id']} "
+            f"provider={key['provider']}",
+            file=active_stdout,
+        )
+        print("provider_side_effect=none", file=active_stdout)
+        print("secret_values=never_returned", file=active_stdout)
         return 0
 
     key = result["key"]

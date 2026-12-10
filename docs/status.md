@@ -6,7 +6,7 @@ Last updated: 2026-12-10
 
 - Released version: `0.5.0`
 - Branch: `main`
-- Current `main` test baseline: 216 tests
+- Current `main` test baseline: 222 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.5.0`

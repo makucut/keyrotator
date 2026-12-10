@@ -131,6 +131,17 @@ The key value is never accepted as an argv option and the command returns
 metadata only. CLI import creates a manual-mode Key. Use the operator page edit
 flow to select and validate a rotation adapter later.
 
+Current main also supports authenticated local deletion:
+
+```bash
+keyrotator keys delete \
+  --key openrouter-production \
+  --confirm-delete
+```
+
+Deletion removes the local record, rotation state, bindings, handoff records,
+and known Keychain versions. It does not revoke or delete the Provider-side key.
+
 Build local artifacts:
 
 ```bash
@@ -279,6 +290,9 @@ The additive profile is in
 - Supply adapter management credentials through the local operator page or a
   documented protected channel. Never append them to a command or write them
   into a file.
+- Environment variable bindings are optional projections used by `exec`.
+  The same name can be stored on multiple Keys; one `exec` request cannot
+  inject two different secrets into the same name.
 - Never read `.env.*`, Keychain values, provider consoles, or production
   credential stores as part of ordinary development.
 - Use synthetic fixtures and fake transports in tests.
@@ -305,7 +319,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current main baseline is 216 tests. See
+The current main baseline is 222 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

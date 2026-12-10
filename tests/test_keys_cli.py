@@ -9,6 +9,7 @@ from pathlib import Path
 from keyrotator.cli.commands.keys import run_key_management_command
 from keyrotator.cli.main import main
 from keyrotator.operator.service import (
+    OperatorInputInvalidError,
     OperatorKeyConflictError,
 )
 
@@ -19,6 +20,7 @@ class FakeKeyImportService:
         self.imports: list[dict[str, object]] = []
         self.logout_tokens: list[str | None] = []
         self.failure: Exception | None = None
+        self.deletions: list[dict[str, object]] = []
 
     def login(
         self,
@@ -71,6 +73,40 @@ class FakeKeyImportService:
                 "rotation_capability": "manual",
                 "rotation_ready": False,
             },
+            "secret_values": "never_returned",
+        }
+
+    def delete_key(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        confirm: object,
+    ) -> dict[str, object]:
+        self.deletions.append(
+            {
+                "token": token,
+                "selector": selector,
+                "confirm": confirm,
+            }
+        )
+        if confirm is not True:
+            raise OperatorInputInvalidError(
+                "key deletion must be explicitly confirmed"
+            )
+        if self.failure is not None:
+            raise self.failure
+        return {
+            "ok": True,
+            "key": {
+                "key_id": "key_cli_fixture",
+                "key_name": "deleted-production",
+                "provider": "example",
+                "active_version": 1,
+            },
+            "secret_versions_deleted": 2,
+            "secret_cleanup_state": "deleted",
+            "provider_side_effect": "none",
             "secret_values": "never_returned",
         }
 
@@ -236,13 +272,62 @@ class KeyImportCliTests(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["error"], "OPERATOR_INPUT_INVALID")
 
+    def test_delete_requires_authentication_confirmation_and_logout(self) -> None:
+        service = FakeKeyImportService()
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        code = run_key_management_command(
+            [
+                "delete",
+                "--key",
+                "deleted-production",
+                "--confirm-delete",
+                "--json",
+            ],
+            prog="keyrotator",
+            service_factory=lambda _database, _session: service,
+            stdin=io.StringIO(),
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual((code, stderr.getvalue()), (0, ""))
+        self.assertEqual(service.login_reasons,
+                         ["Authenticate to delete one key from keyrotator"])
+        self.assertEqual(service.deletions[0]["selector"], "deleted-production")
+        self.assertTrue(service.deletions[0]["confirm"])
+        self.assertEqual(len(service.logout_tokens), 1)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(payload["provider_side_effect"], "none")
+        self.assertEqual(payload["secret_cleanup_state"], "deleted")
+
+    def test_delete_without_confirmation_is_rejected(self) -> None:
+        service = FakeKeyImportService()
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        code = run_key_management_command(
+            ["delete", "--key", "deleted-production", "--json"],
+            prog="keyrotator",
+            service_factory=lambda _database, _session: service,
+            stdin=io.StringIO(),
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(code, 1)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(payload["error"], "OPERATOR_INPUT_INVALID")
+        self.assertEqual(service.deletions[0]["confirm"], False)
+
     def test_top_level_help_exposes_keys_and_import_help_is_executable(self) -> None:
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             code = main(["--help"])
         self.assertEqual(code, 0)
-        self.assertIn("keys        import", stdout.getvalue())
+        self.assertIn("keys        import or delete local key records", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
         import_stdout = io.StringIO()

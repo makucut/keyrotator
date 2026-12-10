@@ -1759,22 +1759,6 @@ class LocalOperatorService:
                         (selected.key_id,),
                     ).fetchone()
                     if clean_env:
-                        conflict = connection.execute(
-                            """
-                            SELECT 1
-                            FROM key_bindings
-                            WHERE key_id != ?
-                              AND binding_type = 'environment'
-                              AND target_name = 'local'
-                              AND env_var = ?
-                              AND enabled = 1
-                            """,
-                            (selected.key_id, clean_env),
-                        ).fetchone()
-                        if conflict is not None:
-                            raise OperatorKeyConflictError(
-                                "another key already uses this environment variable"
-                            )
                         if binding is None:
                             connection.execute(
                                 """
@@ -1924,6 +1908,182 @@ class LocalOperatorService:
                 if adapter_choice_provided and selected_adapter is not None
                 else None
             ),
+            "secret_values": "never_returned",
+        }
+
+    def delete_key(
+        self,
+        token: str | None,
+        *,
+        selector: object,
+        confirm: object,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if confirm is not True:
+            raise OperatorInputInvalidError(
+                "key deletion must be explicitly confirmed"
+            )
+        selector_text = selector.strip() if isinstance(selector, str) else ""
+        if not selector_text:
+            raise OperatorInputInvalidError("select one key")
+        try:
+            selected = KeyResolver(self.database_path).resolve(selector_text)
+        except KeyNotAvailableError:
+            raise OperatorInputInvalidError(
+                "the selected key is unavailable"
+            ) from None
+
+        timestamp = _timestamp(self.now())
+        storage_service = selected.storage_service
+        initialize_database(self.database_path)
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    key_row = connection.execute(
+                        """
+                        SELECT storage_service, active_version
+                        FROM keys
+                        WHERE key_id = ?
+                        """,
+                        (selected.key_id,),
+                    ).fetchone()
+                    if key_row is None:
+                        raise OperatorInputInvalidError(
+                            "the selected key is unavailable"
+                        )
+                    versions = [
+                        int(row["version"])
+                        for row in connection.execute(
+                            """
+                            SELECT version
+                            FROM rotation_versions
+                            WHERE key_id = ?
+                            ORDER BY version
+                            """,
+                            (selected.key_id,),
+                        ).fetchall()
+                    ]
+                    if storage_service is None:
+                        storage_service = (
+                            str(key_row["storage_service"])
+                            if key_row["storage_service"] is not None
+                            else None
+                        )
+                    if (
+                        key_row["active_version"] is not None
+                        and int(key_row["active_version"]) not in versions
+                    ):
+                        versions.append(int(key_row["active_version"]))
+                    connection.execute(
+                        """
+                        DELETE FROM handoff_codes
+                        WHERE key_id = ?
+                        """,
+                        (selected.key_id,),
+                    )
+                    connection.execute(
+                        """
+                        DELETE FROM rotation_idempotency
+                        WHERE key_id = ?
+                        """,
+                        (selected.key_id,),
+                    )
+                    connection.execute(
+                        """
+                        DELETE FROM rotation_plans
+                        WHERE key_id = ?
+                        """,
+                        (selected.key_id,),
+                    )
+                    deleted = connection.execute(
+                        "DELETE FROM keys WHERE key_id = ?",
+                        (selected.key_id,),
+                    )
+                    if deleted.rowcount != 1:
+                        raise OperatorInputInvalidError(
+                            "the selected key is unavailable"
+                        )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+        except (OSError, sqlite3.Error, ValueError):
+            raise OperatorInputInvalidError(
+                "the key could not be deleted"
+            ) from None
+
+        deleted_versions: list[int] = []
+        failed_versions: list[int] = []
+        if storage_service:
+            for version in versions:
+                try:
+                    self.secret_store.delete(
+                        storage_service=storage_service,
+                        version=version,
+                    )
+                    deleted_versions.append(version)
+                except Exception:
+                    failed_versions.append(version)
+        cleanup_state = (
+            "not-required"
+            if not storage_service or not versions
+            else "deleted"
+            if not failed_versions
+            else "partially-deleted"
+        )
+        occurred_at = _timestamp(self.now())
+        try:
+            with database_connection(self.database_path) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    append_event(
+                        connection,
+                        occurred_at=occurred_at,
+                        actor_type="human",
+                        actor_id="local-user",
+                        action="key.delete",
+                        result=(
+                            "success"
+                            if not failed_versions
+                            else "failure"
+                        ),
+                        reason_code=(
+                            None
+                            if not failed_versions
+                            else "SECRET_CLEANUP_INCOMPLETE"
+                        ),
+                        key_id=selected.key_id,
+                        metadata={
+                            "local_only": True,
+                            "provider_side_effect": "none",
+                            "keychain_versions_deleted": len(
+                                deleted_versions
+                            ),
+                            "keychain_versions_failed": len(
+                                failed_versions
+                            ),
+                            "keychain_cleanup_state": cleanup_state,
+                        },
+                    )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+        except (KeyrotatorError, OSError, sqlite3.Error, ValueError):
+            pass
+
+        return {
+            "ok": True,
+            "key": {
+                "key_id": selected.key_id,
+                "key_name": selected.key_name,
+                "provider": selected.provider_id,
+                "active_version": selected.active_version,
+            },
+            "secret_versions_deleted": len(deleted_versions),
+            "secret_cleanup_state": cleanup_state,
+            "provider_side_effect": "none",
             "secret_values": "never_returned",
         }
 
