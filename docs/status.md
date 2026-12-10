@@ -6,7 +6,7 @@ Last updated: 2026-12-10
 
 - Released version: `0.5.0`
 - Branch: `main`
-- Current `main` test baseline: 209 tests
+- Current `main` test baseline: 216 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
 - Public package publication: published to PyPI `0.5.0`
@@ -28,6 +28,9 @@ Last updated: 2026-12-10
   Keychain, and Key add/edit validation uses a free read-only Provider call.
 - OpenRouter remains the only registered real Provider preset. A Key without an
   explicit adapter binding stays in manual mode.
+- The operator process can scan due automatic bindings and rotate them with
+  deterministic per-due-window idempotency. Failures preserve the active Key
+  and move the binding to manual mode. The page exposes a manual due scan.
 - Zero-cost live OpenRouter rotation and cleanup verified on 2026-12-09.
 - A loopback-only Chinese operator page with local human authentication,
   metadata inventory, write-only key intake, provider expiry/status, standby
@@ -49,10 +52,10 @@ Last updated: 2026-12-10
 - Gemini, Cloudflare, Alibaba Model Studio, and Tencent TokenHub adapters
   require separate implementation and fake-transport coverage.
 - Key-specific OpenRouter guardrail assignments are not copied automatically.
-- Recovery, trusted-machine sync, unattended rotation scheduling, additional
+- Scheduler execution is process-local while `operator serve --auto-rotate` is
+  running. A persistent LaunchAgent, recovery, trusted-machine sync, additional
   Provider adapters, and release hardening remain separate product work.
-- Operator rotation is explicit and on-demand; due dates do not trigger
-  Provider calls.
+- Manual-mode due dates produce reminders only and never trigger Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
 - PyPI and GitHub release pins are aligned on `0.5.0`.

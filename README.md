@@ -51,6 +51,11 @@ binding tables. A Key enters automatic rotation only when the user selects a
 matching adapter and the Key passes a zero-fee verification. Keys without an
 explicit adapter binding remain usable in manual mode.
 
+The operator process can scan due Keys with
+`keyrotator operator serve --auto-rotate`. A failed automatic rotation preserves
+the current Key, changes the binding to manual mode, and leaves a reminder.
+Manual Keys are never deleted or revoked by the scheduler.
+
 See [CHANGELOG.md](CHANGELOG.md) for the semantic-version policy and release
 history.
 
@@ -300,7 +305,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-The current main baseline is 209 tests. See
+The current main baseline is 216 tests. See
 [docs/status/known-issues.md](docs/status/known-issues.md) for remaining work
 and [docs/status/roadmap.md](docs/status/roadmap.md) for sequencing.
 

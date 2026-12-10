@@ -23,6 +23,7 @@ from keyrotator.auth.session import SessionManager
 from keyrotator.access.authorizer import Authorizer
 from keyrotator.cli.commands.agents import run_agents_command
 from keyrotator.cli.commands.exec import run_exec_command
+from keyrotator.cli.commands.operator import run_operator_command
 from keyrotator.cli.main import main
 from keyrotator.errors import HandoffDescriptionInvalidError
 from keyrotator.operator.server import (
@@ -729,6 +730,31 @@ class OperatorServiceTests(unittest.TestCase):
             [(1, "manual-retired"), (2, "active")],
         )
 
+    def test_due_scan_reminds_manual_key_without_rotation(self) -> None:
+        self.service.add_key(
+            self.token,
+            key_name="manual-due",
+            provider_id="example-provider",
+            secret_value="manual-due-" + "d" * 24,
+            due_in_days=1,
+        )
+        self.clock.advance(days=2)
+
+        result = self.service.run_due_rotations(
+            self.token,
+            limit=5,
+            dry_run=False,
+        )
+
+        self.assertEqual(result["attempted"], 0)
+        self.assertEqual(result["rotated"], [])
+        self.assertEqual(
+            result["manual_reminders"][0]["reason_code"],
+            "manual-due",
+        )
+        self.assertEqual(self.rotation.plan_calls, [])
+        self.assertEqual(self.rotation.apply_calls, [])
+
     def test_key_metadata_edit_updates_name_label_and_binding(
         self,
     ) -> None:
@@ -1351,6 +1377,28 @@ class OperatorHTTPTests(unittest.TestCase):
         )
         self.assertEqual(summary["counts"]["rotation_ready"], 1)
 
+        with database_connection(self.database) as connection:
+            connection.execute(
+                """
+                UPDATE keys
+                SET next_due = '2026-12-09T07:00:00Z'
+                WHERE key_name = 'openrouter-bound-http'
+                """
+            )
+            connection.commit()
+        status, _headers, body = self.request(
+            "POST",
+            "/api/rotation/run-due",
+            body={"limit": 5, "dry_run": False},
+            cookie=cookie,
+        )
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertEqual(result["attempted"], 1)
+        self.assertEqual(len(result["rotated"]), 1)
+        self.assertNotIn(management_secret, body)
+        self.assertNotIn(key_secret, body)
+
     def test_agent_registration_group_authorization_and_revocation(
         self,
     ) -> None:
@@ -1804,6 +1852,29 @@ class OperatorCommandTests(unittest.TestCase):
         self.assertIn(
             "MAKUCUT_KEYS_LEGACY_SURFACE_REMOVED",
             stdout.getvalue(),
+        )
+
+    def test_auto_rotate_flags_are_forwarded_to_server(self) -> None:
+        service = object()
+        with patch(
+            "keyrotator.cli.commands.operator.serve_operator",
+            return_value=0,
+        ) as serve:
+            code = run_operator_command(
+                [
+                    "serve",
+                    "--auto-rotate",
+                    "--auto-rotate-interval-seconds",
+                    "60",
+                ],
+                prog="keyrotator",
+                service=service,
+            )
+        self.assertEqual(code, 0)
+        self.assertTrue(serve.call_args.kwargs["auto_rotate"])
+        self.assertEqual(
+            serve.call_args.kwargs["auto_rotate_interval_seconds"],
+            60,
         )
 
 

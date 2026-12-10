@@ -40,6 +40,10 @@ GitHub/PyPI 发布。它保留 `0.4.0` 的固定页面地址、页面内填写 O
 Key binding。Key 只有在用户选择匹配适配器并通过免费只读验证后才进入自动
 轮换。没有显式绑定适配器的 Key 仍可正常使用，状态保持手动模式。
 
+操作页面进程可以用 `keyrotator operator serve --auto-rotate` 启用到期扫描。
+自动轮转失败时保留当前 Key，把绑定切回手动模式并留下提醒。scheduler 不会
+删除或撤销手动模式 Key。
+
 版本规则和发布历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 本机图形页面
@@ -259,7 +263,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前 main 基线为 209 tests。剩余工作和顺序见
+当前 main 基线为 216 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

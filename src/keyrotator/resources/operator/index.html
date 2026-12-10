@@ -749,10 +749,16 @@
               才会进入自动轮换项。管理凭据只保存在本机钥匙串。
             </p>
           </div>
-          <span id="management-status" class="management-status">
-            正在检查
-          </span>
+          <div class="item-actions">
+            <span id="management-status" class="management-status">
+              正在检查
+            </span>
+            <button id="run-due-button" class="button ghost" type="button">
+              检查到期项
+            </button>
+          </div>
         </div>
+        <div id="due-result" class="notice hidden"></div>
         <div id="management-notice" class="notice warn hidden">
           <div aria-hidden="true">!</div>
           <div>
@@ -1402,6 +1408,8 @@
       managementSecret: document.getElementById("management-secret"),
       managementSave: document.getElementById("management-save"),
       managementMessage: document.getElementById("management-message"),
+      runDueButton: document.getElementById("run-due-button"),
+      dueResult: document.getElementById("due-result"),
       groupForm: document.getElementById("group-form"),
       groupName: document.getElementById("group-name"),
       groupKeyOptions: document.getElementById("group-key-options"),
@@ -2386,6 +2394,48 @@
       }
     }
 
+    async function checkDueRotations() {
+      if (state.busy) return;
+      if (!window.confirm(
+        "现在检查到期项，并对最多 5 个已绑定自动适配器的 Key 执行轮换？"
+      )) return;
+      state.busy = true;
+      elements.runDueButton.disabled = true;
+      elements.runDueButton.textContent = "正在检查…";
+      elements.dueResult.classList.remove("hidden");
+      elements.dueResult.className = "notice";
+      elements.dueResult.textContent = "正在检查到期 Key。";
+      try {
+        const result = await api("/api/rotation/run-due", {
+          method: "POST",
+          body: { limit: 5, dry_run: false }
+        });
+        const fallbackCount = (result.fallbacks || []).length;
+        const reminderCount = (result.manual_reminders || []).length;
+        const skippedCount = (result.skipped || []).length;
+        elements.dueResult.className =
+          `notice${fallbackCount ? " warn" : ""}`;
+        elements.dueResult.textContent =
+          `检查 ${result.due_count} 个到期项，轮换 ${result.rotated.length} 个，` +
+          `回退手动 ${fallbackCount} 个，提醒 ${reminderCount} 个，` +
+          `等待 ${skippedCount} 个。`;
+        showToast(
+          result.rotated.length
+            ? "到期轮换已完成"
+            : "到期检查已完成"
+        );
+        await loadSummary();
+      } catch (error) {
+        elements.dueResult.className = "notice warn";
+        elements.dueResult.textContent = error.message;
+        if (error.status === 401) showUnauthenticated();
+      } finally {
+        state.busy = false;
+        elements.runDueButton.disabled = false;
+        elements.runDueButton.textContent = "检查到期项";
+      }
+    }
+
     async function saveGroup(event) {
       event.preventDefault();
       if (state.busy) return;
@@ -3142,6 +3192,7 @@
     elements.logoutButton.addEventListener("click", logout);
     elements.refreshButton.addEventListener("click", loadSummary);
     elements.managementForm.addEventListener("submit", saveManagementKey);
+    elements.runDueButton.addEventListener("click", checkDueRotations);
     elements.groupForm.addEventListener("submit", saveGroup);
     elements.agentRegisterForm.addEventListener("submit", registerAgent);
     elements.agentAuthorizeForm.addEventListener("submit", authorizeAgent);

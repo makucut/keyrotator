@@ -166,6 +166,27 @@ CLI 导入默认生成手动模式 Key。需要自动轮换时，在页面“编
 如果页面显示“旧 Key 的清理仍需检查”，请到 OpenRouter 控制台确认旧 Key
 已删除。这个结果不会让页面伪造成功。
 
+### 到期自动检查
+
+页面顶部“检查到期项”会立即扫描一次，并对最多 5 个已绑定自动适配器的到期
+Key 执行轮换。它仍会先要求你确认。
+
+要在页面进程运行期间持续检查，用下面的命令重启：
+
+```bash
+uvx --from 'keyrotator==0.5.0' keyrotator operator serve \
+  --auto-rotate \
+  --auto-rotate-interval-seconds 300 \
+  --open
+```
+
+进程启动后会立即检查一次，之后默认每 300 秒检查一次。关闭进程后自动检查
+停止。每个到期窗口使用确定性 idempotency，不会因重复扫描重复轮换。
+
+自动轮换失败时，当前 active Key 保持不变。Key 的绑定会从 `automatic`
+切回 `manual`，页面显示失败原因并继续提醒。手动模式 Key 到期后只提醒，
+不会创建、禁用、撤销或删除 Provider Key。
+
 ## 6. 保存和使用备用 Key
 
 其他 Provider 暂时不能由 keyrotator 自动创建和删除 Key，可以走备用流程：
@@ -187,10 +208,9 @@ CLI 导入默认生成手动模式 Key。需要自动轮换时，在页面“编
 所以页面会提示“请到平台删除旧 Key”。完成后到 Provider 控制台删除不再需要的
 旧 Key。
 
-当前 `operator serve` 只做手动触发的轮换。即使页面开着，也不会在后台定时
-调用 Provider。到期日用来提醒你打开页面检查并点击轮换；只有你确认后才会执行。
-OpenRouter 可以自动创建、验证、切换和删除普通 Key；其他 Provider 只能保存和
-切换备用值。
+默认启动方式只执行手动触发的轮换。只有带 `--auto-rotate` 启动，或在页面
+点击“检查到期项”，才会处理到期自动绑定。OpenRouter 可以自动创建、验证、
+切换和删除普通 Key；其他 Provider 只能保存和切换备用值。
 
 ## 7. 申请带说明的交接码
 
@@ -242,10 +262,10 @@ unset KEYROTATOR_OPENROUTER_MANAGEMENT_KEY
 
 - adapter instance 和 Key binding 是通用模型，当前只注册 OpenRouter 一个真实
   Provider 预设。
-- OpenRouter 的创建、验证和删除仍由人手动确认，到期日不会自行触发 Provider
-  调用。
+- OpenRouter 到期扫描需要页面进程保持运行并启用 `--auto-rotate`，或者人工
+  点击“检查到期项”。
 - 其他 Provider 的备用 Key 可以保存和切换，但旧 Key 需要到平台手动删除。
-- 页面不会在关闭后自动运行到期轮换。
-- 恢复、可信机器同步和无人值守调度仍是后续工作。
+- 页面关闭后不会继续运行到期轮换。
+- 持久 LaunchAgent、单实例锁、operation recovery 和可信机器同步仍是后续工作。
 - 页面内管理 Key 设置、Key 组、Agent 授权交接码和 Key 元数据编辑从
   `0.4.0` 开始提供。

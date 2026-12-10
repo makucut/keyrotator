@@ -33,6 +33,17 @@ def _build_parser(prog: str) -> argparse.ArgumentParser:
         help="open the local page in the default browser",
     )
     serve.add_argument(
+        "--auto-rotate",
+        action="store_true",
+        help="enable due-Key rotation scans while the operator page is running",
+    )
+    serve.add_argument(
+        "--auto-rotate-interval-seconds",
+        type=int,
+        default=300,
+        help="seconds between automatic due-Key scans",
+    )
+    serve.add_argument(
         "--db",
         type=Path,
         help="key metadata database",
@@ -64,6 +75,8 @@ def run_operator_command(
         parser.error("--port must be between 0 and 65535")
     if args.ttl_minutes <= 0:
         parser.error("--ttl-minutes must be positive")
+    if args.auto_rotate_interval_seconds < 60:
+        parser.error("--auto-rotate-interval-seconds must be at least 60")
 
     active_service = service
     if active_service is None:
@@ -84,4 +97,6 @@ def run_operator_command(
         service=active_service,
         port=args.port,
         open_browser=bool(args.open_browser or open_browser),
+        auto_rotate=bool(args.auto_rotate),
+        auto_rotate_interval_seconds=args.auto_rotate_interval_seconds,
     )

@@ -57,6 +57,10 @@ Before a release:
   identity before enabling automatic rotation.
 - Detaching an adapter returns the Key to manual mode without deleting its
   secret, version history, due date, or Provider resource metadata.
+- Due-Key scheduling through `keyrotator operator serve --auto-rotate` and the
+  operator-page “检查到期项” action.
+- Deterministic due-window idempotency, automatic next-due advancement, manual
+  reminders, and fallback to manual mode when an adapter or rotation fails.
 
 ### Security
 
@@ -67,11 +71,12 @@ Before a release:
 
 ### Verification
 
-- keyrotator: `209/209` tests passed with `ResourceWarning` treated as an
+- keyrotator: `216/216` tests passed with `ResourceWarning` treated as an
   error.
 - New tests cover adapter creation and removal, invalid management credentials,
   duplicate names, mismatched Providers, add/edit binding, detach to manual
-  mode, per-instance credential routing, and operator HTTP flows.
+  mode, per-instance credential routing, due scans, dry runs, failure fallback,
+  manual reminders, and operator HTTP flows.
 
 ## [0.5.0] - 2026-12-10
 

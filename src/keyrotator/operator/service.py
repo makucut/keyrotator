@@ -54,6 +54,7 @@ from keyrotator.rotation.adapters import (
     provider_preset,
 )
 from keyrotator.rotation.service import RotationService
+from keyrotator.rotation.scheduler import RotationScheduler
 from keyrotator.rotation.backends import (
     BackendRegistration,
     default_backend_registry,
@@ -339,6 +340,12 @@ class LocalOperatorService:
                 backends=backends,
                 clock=clock,
             )
+        self.rotation_scheduler = RotationScheduler(
+            self.database_path,
+            rotation_service=self.rotation_service,
+            store_factory=self._adapter_store_factory,
+            clock=clock,
+        )
         handoff_authorizer = Authorizer(
             self.database_path,
             session_database_path=self.session_database_path,
@@ -2539,6 +2546,46 @@ class LocalOperatorService:
                 "steps": plan.get("steps", []),
             },
             "secret_values": "never_returned",
+        }
+
+    def run_due_rotations(
+        self,
+        token: str | None,
+        *,
+        limit: object = 10,
+        dry_run: object = False,
+    ) -> dict[str, object]:
+        self._require_session(token)
+        if not isinstance(limit, int) or not isinstance(dry_run, bool):
+            raise OperatorInputInvalidError(
+                "rotation scheduler input is invalid"
+            )
+        try:
+            return {
+                "ok": True,
+                **self.rotation_scheduler.run_due(
+                    AuthorizationIdentity(principal_type="human"),
+                    limit=limit,
+                    dry_run=dry_run,
+                ),
+            }
+        except ValueError:
+            raise OperatorInputInvalidError(
+                "rotation scheduler input is invalid"
+            ) from None
+
+    def run_due_rotations_unattended(
+        self,
+        *,
+        limit: int = 10,
+    ) -> dict[str, object]:
+        return {
+            "ok": True,
+            **self.rotation_scheduler.run_due(
+                AuthorizationIdentity(principal_type="human"),
+                limit=limit,
+                dry_run=False,
+            ),
         }
 
     def apply_rotation(

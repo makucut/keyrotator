@@ -49,8 +49,9 @@ scripts/verify_uvx.sh
 
 Before release, also run the installed-command tests and the external-cwd
 `uvx` smoke with a fresh cache. The `v0.5.0` release baseline is 201 keyrotator
-tests. Current `main` is 209 tests after adding explicit rotation adapter
-instances and Key bindings; the cross-project suite is verified separately.
+tests. Current `main` is 216 tests after adding explicit rotation adapter
+instances, Key bindings, and due-Key scheduling; the cross-project suite is
+verified separately.
 
 ## Versioning
 

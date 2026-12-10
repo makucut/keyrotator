@@ -62,6 +62,17 @@ inventory, write-only key intake, due dates, standby key activation, OpenRouter
 plan/apply, and described handoff codes. The detailed Chinese workflow is in
 [operator-quickstart-cn.md](operator-quickstart-cn.md).
 
+Enable process-local due scanning explicitly:
+
+```bash
+keyrotator operator serve --auto-rotate \
+  --auto-rotate-interval-seconds 300
+```
+
+The first scan starts immediately. Automatic failures preserve the active Key
+and move the affected binding to manual mode. Manual due Keys produce reminders
+only.
+
 ## Database Migration
 
 Inspect and preview first:

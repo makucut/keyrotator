@@ -14,7 +14,7 @@ No current P0 issues.
 | ID | Issue | Evidence | Next action |
 | --- | --- | --- | --- |
 | KI-02 | OpenRouter key-specific guardrails are not copied and no standalone post-cleanup rollback command exists | A zero-cost live rotation passed, including replacement verification and cleanup, but the adapter only copies workspace and key-level limit fields | Add guarded policy migration and rollback before claiming complete policy parity or a longer rollback window |
-| KI-03 | Recovery, trusted-machine sync, and unattended due-key processing are not implemented | The local operator page handles metadata, key intake, standby activation, and on-demand rotation; there is no background scheduler or trusted sync | Reconfirm unattended scheduling and recovery scope before implementation |
+| KI-03 | Due scheduling is process-local and has no durable service owner | `operator serve --auto-rotate` scans due automatic bindings and the page can run a scan, but stopping the process stops scheduling. Operation recovery and trusted sync are still absent | Add a LaunchAgent/managed service, single-owner locking, and recovery before claiming unattended durability |
 | KI-07 | Real Provider presets are limited to OpenRouter | Explicit adapter instances and Key bindings now support the OpenRouter preset. Other Providers can store and activate standby values, but old Provider keys require console cleanup | Add Gemini, Cloudflare, Alibaba Model Studio, and Tencent TokenHub presets behind fake transports |
 
 ## P2

@@ -406,6 +406,9 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/rotation/apply":
             self._apply(service, token, payload)
             return
+        if path == "/api/rotation/run-due":
+            self._run_due(service, token, payload)
+            return
         if path == "/api/rotation/adapters":
             self._create_adapter(service, token, payload)
             return
@@ -614,6 +617,30 @@ class OperatorRequestHandler(BaseHTTPRequestHandler):
         except Exception:
             self._send_error(
                 RuntimeError("rotation adapter removal failed"),
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
+        self._send_json(result)
+
+    def _run_due(
+        self,
+        service: LocalOperatorService,
+        token: str | None,
+        payload: Mapping[str, object],
+    ) -> None:
+        try:
+            with self.operator_server.write_lock:
+                result = service.run_due_rotations(
+                    token,
+                    limit=payload.get("limit", 10),
+                    dry_run=payload.get("dry_run", False),
+                )
+        except KeyrotatorError as error:
+            self._send_error(error)
+            return
+        except Exception:
+            self._send_error(
+                RuntimeError("due rotation scan failed"),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
             return
@@ -1079,15 +1106,24 @@ def serve_operator(
     service: LocalOperatorService | None = None,
     port: int = DEFAULT_PORT,
     open_browser: bool = False,
+    auto_rotate: bool = False,
+    auto_rotate_interval_seconds: int = 300,
     stdout: IO[str] | None = None,
     stderr: IO[str] | None = None,
     browser_open: Any | None = None,
 ) -> int:
     output = stdout or sys.stdout
     error_output = stderr or sys.stderr
+    if auto_rotate_interval_seconds < 60:
+        print(
+            "keyrotator operator: auto-rotate interval must be at least 60 seconds",
+            file=error_output,
+        )
+        return 1
+    active_service = service or LocalOperatorService()
     try:
         server = make_operator_server(
-            service or LocalOperatorService(),
+            active_service,
             port=port,
         )
     except (OSError, ValueError) as error:
@@ -1112,10 +1148,41 @@ def serve_operator(
                 file=error_output,
                 flush=True,
             )
+    scheduler_stop = threading.Event()
+    scheduler_thread: threading.Thread | None = None
+    if auto_rotate:
+        def run_scheduler() -> None:
+            while not scheduler_stop.is_set():
+                try:
+                    with server.write_lock:
+                        active_service.run_due_rotations_unattended()
+                except Exception:
+                    print(
+                        "keyrotator operator: automatic rotation scan failed",
+                        file=error_output,
+                        flush=True,
+                    )
+                if scheduler_stop.wait(auto_rotate_interval_seconds):
+                    break
+
+        scheduler_thread = threading.Thread(
+            target=run_scheduler,
+            name="keyrotator-auto-rotation",
+            daemon=True,
+        )
+        scheduler_thread.start()
+        print(
+            f"自动轮转已启用，每 {auto_rotate_interval_seconds} 秒检查一次。",
+            file=output,
+            flush=True,
+        )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        scheduler_stop.set()
+        if scheduler_thread is not None:
+            scheduler_thread.join(timeout=5)
         server.server_close()
     return 0

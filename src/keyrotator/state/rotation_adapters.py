@@ -291,3 +291,60 @@ class RotationAdapterRepository:
                 (adapter_id,),
             ).fetchone()
         return int(row["count"]) if row is not None else 0
+
+    def mark_manual(
+        self,
+        *,
+        key_id: str,
+        reason_code: str,
+        updated_at: str,
+    ) -> bool:
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                cursor = connection.execute(
+                    """
+                    UPDATE key_rotation_bindings
+                    SET mode = 'manual',
+                        last_error_code = ?,
+                        updated_at = ?
+                    WHERE key_id = ?
+                    """,
+                    (reason_code, updated_at, key_id),
+                )
+                connection.execute(
+                    """
+                    UPDATE keys
+                    SET rotation_capability = 'manual'
+                    WHERE key_id = ?
+                    """,
+                    (key_id,),
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return cursor.rowcount == 1
+
+    def mark_success(
+        self,
+        *,
+        key_id: str,
+        updated_at: str,
+    ) -> None:
+        with database_connection(self.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                connection.execute(
+                    """
+                    UPDATE key_rotation_bindings
+                    SET last_error_code = NULL,
+                        updated_at = ?
+                    WHERE key_id = ?
+                    """,
+                    (updated_at, key_id),
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
