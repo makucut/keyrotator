@@ -4,13 +4,13 @@ All notable changes to keyrotator are recorded here. The project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic
 versioning as defined below.
 
-The reviewed `v0.5.0` release is the current release target for GitHub and
+The reviewed `v0.6.0` release is the current release target for GitHub and
 PyPI. Entries
 describe tagged source baselines and released artifacts.
 
-The reviewed `v0.5.0` source release is published at
-[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.5.0)
-and [PyPI](https://pypi.org/project/keyrotator/0.5.0/).
+The reviewed `v0.6.0` source release is published at
+[GitHub Releases](https://github.com/makucut/keyrotator/releases/tag/v0.6.0)
+and [PyPI](https://pypi.org/project/keyrotator/0.6.0/).
 
 ## Versioning Policy
 
@@ -43,7 +43,7 @@ Before a release:
 6. Confirm the remote fast-forward and record the reviewed commit.
 7. Obtain separate human approval for publish, deploy, or global installation.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-10
 
 ### Added
 
@@ -88,6 +88,8 @@ Before a release:
   duplicate names, mismatched Providers, add/edit binding, detach to manual
   mode, per-instance credential routing, due scans, dry runs, failure fallback,
   manual reminders, and operator HTTP flows.
+- Release preflight built `keyrotator-0.6.0` wheel and sdist and passed the
+  external-cwd `uvx` smoke.
 
 ## [0.5.0] - 2026-12-10
 

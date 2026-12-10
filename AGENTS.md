@@ -5,7 +5,7 @@ Agent credentials, stored policy scopes, exact key selectors, single-key
 handoff codes, protected `get` and `exec`, metadata-only audit, and the generic
 installed CLI/JSON Contract v1 plus the `generic-integration.v1` profile.
 
-The current released version is `0.5.0`. The version in `pyproject.toml` and
+The current released version is `0.6.0`. The version in `pyproject.toml` and
 `src/keyrotator/__init__.py` must agree. Creating and pushing the release tag
 is the human authorization that starts automatic publication.
 
@@ -48,10 +48,10 @@ scripts/verify_uvx.sh
 ```
 
 Before release, also run the installed-command tests and the external-cwd
-`uvx` smoke with a fresh cache. The `v0.5.0` release baseline is 201 keyrotator
-tests. Current `main` is 222 tests after adding explicit rotation adapter
-instances, Key bindings, due-Key scheduling, key deletion, and relaxed
-environment projections; the cross-project suite is verified separately.
+`uvx` smoke with a fresh cache. The current `0.6.0` release baseline is 222
+keyrotator tests after adding explicit rotation adapter instances, Key
+bindings, due-Key scheduling, key deletion, and relaxed environment
+projections; the cross-project suite is verified separately.
 
 ## Versioning
 

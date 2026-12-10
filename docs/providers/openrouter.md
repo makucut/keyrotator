@@ -1,6 +1,6 @@
 # OpenRouter Provider Rotation
 
-Status: live-verified and shipped through keyrotator `0.5.0`
+Status: live-verified and shipped through keyrotator `0.6.0`
 
 The first real Provider adapter uses the official
 [OpenRouter Management API](https://openrouter.ai/docs/guides/overview/auth/management-api-keys).
@@ -8,10 +8,10 @@ It creates one replacement key, verifies that the replacement is a usable
 OpenRouter API key, stores it in the local Keychain, advances the local active
 version, and deletes the previous Provider key after the local commit.
 
-Current `main` after `v0.5.0` adds explicit adapter instances. The operator page
-creates an OpenRouter adapter from a management credential, then requires the
-user to select it while adding or editing a Key. Each adapter instance has its
-own Keychain service. Keys without a binding remain in manual mode.
+Keyrotator `0.6.0` adds explicit adapter instances. The operator page creates
+an OpenRouter adapter from a management credential, then requires the user to
+select it while adding or editing a Key. Each adapter instance has its own
+Keychain service. Keys without a binding remain in manual mode.
 
 ## Credential Input
 

@@ -4,15 +4,15 @@ Last updated: 2026-12-10
 
 ## Baseline
 
-- Released version: `0.5.0`
+- Released version: `0.6.0`
 - Branch: `main`
 - Current `main` test baseline: 222 tests
 - Contract v1: frozen, legacy wording clarified 2026-12-09
 - Additive profile: `generic-integration.v1`, revision `2`
-- Public package publication: published to PyPI `0.5.0`
+- Public package publication: published to PyPI `0.6.0`
 - Remote handoff state: synchronized with `origin/main`
-- Reviewed source release: GitHub tag/release `v0.5.0`
-- PyPI release: `keyrotator==0.5.0`
+- Reviewed source release: GitHub tag/release `v0.6.0`
+- PyPI release: `keyrotator==0.6.0`
 
 ## Implemented
 
@@ -26,6 +26,13 @@ Last updated: 2026-12-10
 - Explicit rotation adapter instances (`rotation_adapters`) and Key bindings
   (`key_rotation_bindings`). Adapter credentials are isolated per instance in
   Keychain, and Key add/edit validation uses a free read-only Provider call.
+- `operator serve --auto-rotate` scans due automatic bindings with
+  deterministic idempotency and safe manual fallback. The operator page also
+  exposes a read-only preview and confirmed due scan.
+- Authenticated local Key deletion through `keys delete` and the operator page.
+- Environment-variable bindings may repeat across Keys; the canonical Key name
+  remains the unique identifier. `exec` rejects runtime conflicts before a
+  secret read.
 - OpenRouter remains the only registered real Provider preset. A Key without an
   explicit adapter binding stays in manual mode.
 - The operator process can scan due automatic bindings and rotate them with
@@ -40,7 +47,7 @@ Last updated: 2026-12-10
   fixed-Agent group authorization, short-lived receive-code enrollment, and
   key metadata editing and on-demand Agent authorization handoff from the
   operator page.
-- Version `0.5.0` adds authenticated `keys import` with protected stdin and
+- Version `0.5.0` added authenticated `keys import` with protected stdin and
   verified tag-triggered GitHub/PyPI publication.
 - Installed-command contract tests and cross-project tests with
   `makucut-keys`.
@@ -58,7 +65,7 @@ Last updated: 2026-12-10
 - Manual-mode due dates produce reminders only and never trigger Provider calls.
 - The approved Contract v1 legacy clarification is included in `0.3.0`.
 - `scripts/verify_uvx.sh` covers local and combined `uvx` launch checks.
-- PyPI and GitHub release pins are aligned on `0.5.0`.
+- PyPI and GitHub release pins are aligned on `0.6.0`.
 - See [CHANGELOG.md](../CHANGELOG.md) for release history and version rules.
 
 ## Boundaries

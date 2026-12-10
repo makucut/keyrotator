@@ -10,7 +10,7 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 
 ## 当前状态
 
-`0.5.0` 已实现：
+`0.6.0` 已实现：
 
 - metadata-only `inventory` 和 `which`
 - 敏感操作所需的本地人工认证
@@ -27,18 +27,15 @@ secret sink、部署编排和 Local Worker 属于独立的 `makucut-keys` 项目
 - loopback-only 中文操作页面，支持 Key 登记、到期状态、备用值、
   轮换适配器绑定、OpenRouter 自动轮换和带说明的交接码
 
-`0.5.0` 增加了受本机人工认证保护的命令行 Key 导入，以及 tag 触发的自动
-GitHub/PyPI 发布。它保留 `0.4.0` 的固定页面地址、页面内填写 OpenRouter
-管理 Key、跨 Provider 命名 Key 组、按需 Agent 授权交接码，以及 Key
-名称/备注/环境变量编辑。授权交接码用来兑换 Agent 用户自己的授权码，不是
-直接交接某把 API Key。OpenRouter 轮换仍需在页面手动确认，没有后台定时任务。
+`0.6.0` 增加了显式适配器实例和 Key 绑定、到期轮换与安全手动回退、本机 Key
+删除，以及可复用的环境变量投影。它保留 `0.5.0` 的 CLI Key 导入和 tag 触发
+发布。OpenRouter 轮换默认仍是显式动作；只有用 `--auto-rotate` 启动页面进程
+时才会执行 process-local 到期扫描。
 
-`0.5.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider adapter，
-已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。
-
-`v0.5.0` 之后的当前 `main` 增加了 adapter catalog、adapter instance 和
-Key binding。Key 只有在用户选择匹配适配器并通过免费只读验证后才进入自动
-轮换。没有显式绑定适配器的 Key 仍可正常使用，状态保持手动模式。
+`0.6.0` 已发布到 GitHub 和 PyPI。OpenRouter 是第一个真实 Provider preset 和
+adapter，已完成零费用真实账户轮换验证；更多 Provider 属于后续工作。Key 只有
+在用户选择匹配适配器并通过免费只读验证后才进入自动轮换。没有显式绑定适配器
+的 Key 仍可正常使用，状态保持手动模式。
 
 操作页面进程可以用 `keyrotator operator serve --auto-rotate` 启用到期扫描。
 自动轮转失败时保留当前 Key，把绑定切回手动模式并留下提醒。scheduler 不会
@@ -51,7 +48,7 @@ Key binding。Key 只有在用户选择匹配适配器并通过免费只读验�
 本机操作页面可以用一条命令打开：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
+uvx --from 'keyrotator==0.6.0' keyrotator operator serve --open
 ```
 
 固定本地地址是 `http://127.0.0.1:8766/`。页面只监听 `127.0.0.1`，敏感操作
@@ -64,11 +61,11 @@ uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
 完整的添加、轮换、备用值和交接码步骤见
 [Keyrotator 本机页面快速指南](docs/operator-quickstart-cn.md)。
 
-`0.5.0` 还提供只写的命令行导入入口。命令会先要求 Touch ID 或 Mac
+`0.5.0` 引入了只写的命令行导入入口。命令会先要求 Touch ID 或 Mac
 密码确认，再从隐藏输入或 stdin 读取 Key：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator keys import \
+uvx --from 'keyrotator==0.6.0' keyrotator keys import \
   --provider openrouter \
   --name openrouter-production \
   --key-stdin \
@@ -78,7 +75,7 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys import \
 Key 值不能作为 argv 参数传入，命令输出只包含 Key 元数据。CLI 导入默认创建
 手动模式 Key，之后可在页面编辑时选择适配器、验证并启用自动轮换。
 
-当前 main 还提供本机删除命令：
+`0.6.0` 还提供本机删除命令：
 
 ```bash
 keyrotator keys delete \
@@ -104,20 +101,20 @@ uvx --from . keyrotator --help
 发布后固定版本：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator --version
+uvx --from 'keyrotator==0.6.0' keyrotator --version
 ```
 
 也可以使用已审阅的 GitHub source release：
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.5.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.6.0' \
   keyrotator --version
 ```
 
 高频使用：
 
 ```bash
-uv tool install 'keyrotator==0.5.0'
+uv tool install 'keyrotator==0.6.0'
 keyrotator --version
 ```
 
@@ -142,7 +139,7 @@ uvx --from /path/to/makucut-keys \
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.5.0' \
+  --with 'keyrotator==0.6.0' \
   makucut-keys doctor --json
 ```
 
@@ -276,7 +273,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3.13 \
 uv build --out-dir dist --no-create-gitignore
 ```
 
-当前 main 基线为 222 tests。剩余工作和顺序见
+0.6.0 发布基线为 222 tests。剩余工作和顺序见
 [docs/status/known-issues.md](docs/status/known-issues.md) 与
 [docs/status/roadmap.md](docs/status/roadmap.md)。
 

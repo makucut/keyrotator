@@ -1,6 +1,6 @@
 # Deployment And Launch
 
-The latest published version is `0.5.0`, including the local operator page and
+The latest published version is `0.6.0`, including the local operator page and
 OpenRouter rotation.
 
 ## Runtime Requirements
@@ -31,13 +31,13 @@ scripts/verify_uvx.sh
 From a published package, pin the version:
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator --version
+uvx --from 'keyrotator==0.6.0' keyrotator --version
 ```
 
 Use the reviewed GitHub source release when a tag-pinned source is preferred:
 
 ```bash
-uvx --from 'git+https://github.com/makucut/keyrotator@v0.5.0' \
+uvx --from 'git+https://github.com/makucut/keyrotator@v0.6.0' \
   keyrotator --version
 ```
 
@@ -57,7 +57,7 @@ human authentication, or local state-directory permissions.
 Use `uv tool install` for frequent local use:
 
 ```bash
-uv tool install 'keyrotator==0.5.0'
+uv tool install 'keyrotator==0.6.0'
 keyrotator --version
 ```
 
@@ -78,7 +78,7 @@ After release:
 
 ```bash
 uvx --from 'makucut-keys==0.1.0' \
-  --with 'keyrotator==0.5.0' \
+  --with 'keyrotator==0.6.0' \
   makucut-keys doctor --json
 ```
 

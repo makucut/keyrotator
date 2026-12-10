@@ -1,6 +1,6 @@
 # Keyrotator 本机页面快速指南
 
-这份指南对应 `0.5.0` 中的
+这份指南对应 `0.6.0` 中的
 `keyrotator operator serve`。旧的 Makucut 控制台不在当前 `main`，不要从历史
 提交恢复整套旧后台。
 
@@ -15,7 +15,7 @@
 在 macOS 本机运行：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator operator serve --open
+uvx --from 'keyrotator==0.6.0' keyrotator operator serve --open
 ```
 
 没有使用 `--open` 时，手动访问终端打印的地址，默认是：
@@ -27,7 +27,7 @@ http://127.0.0.1:8766
 如果端口被占用，让系统自动选择端口：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator operator serve --port 0 --open
+uvx --from 'keyrotator==0.6.0' keyrotator operator serve --port 0 --open
 ```
 
 页面打开后，点击“使用 Touch ID 或 Mac 密码继续”。本机验证通过后，
@@ -127,10 +127,10 @@ Key。若只是要把一把 Key 临时交给别的任务，仍然使用 Key 行�
 适配器。更改为有效适配器时会重新验证当前 Key。选择“不绑定”会停止自动轮换
 并回到手动模式，但不会删除 Key、版本历史或钥匙串值。
 
-`0.5.0` 也提供命令行导入，适合不想打开页面的场景：
+`0.6.0` 也提供命令行导入，适合不想打开页面的场景：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator keys import \
+uvx --from 'keyrotator==0.6.0' keyrotator keys import \
   --provider openrouter \
   --name openrouter-production \
   --key-stdin \
@@ -160,7 +160,7 @@ Provider 资源位置，或到对应平台手动操作。
 命令行入口：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator keys delete \
+uvx --from 'keyrotator==0.6.0' keyrotator keys delete \
   --key openrouter-production \
   --confirm-delete
 ```
@@ -199,7 +199,7 @@ uvx --from 'keyrotator==0.5.0' keyrotator keys delete \
 要在页面进程运行期间持续检查，用下面的命令重启：
 
 ```bash
-uvx --from 'keyrotator==0.5.0' keyrotator operator serve \
+uvx --from 'keyrotator==0.6.0' keyrotator operator serve \
   --auto-rotate \
   --auto-rotate-interval-seconds 300 \
   --open
